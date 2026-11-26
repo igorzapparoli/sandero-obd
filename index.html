@@ -1,0 +1,1737 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1215">
+<style>html{color-scheme:light dark}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Sandero OBD</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: painel de instrumentos. Barra de status fixa + abas no topo; cartoes em grade que viram 1 coluna no celular. */
+:root{
+  --bg:#eef1f3; --panel:#ffffff; --panel2:#f5f7f8; --line:#d3dade; --fg:#111a1f; --muted:#56656d;
+  --accent:#1c62c4; --accent-fg:#ffffff; --accent-soft:#e1ebf8;
+  --ok:#1d7f46; --warn:#a86a00; --bad:#c22d2d; --info:#2a6a98;
+  --ok-bg:#e1f3e8; --warn-bg:#fbefd6; --bad-bg:#fbe3e3; --info-bg:#e0edf7;
+  --font-d:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --font-b:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-m:"JetBrains Mono",ui-monospace,Consolas,"Courier New",monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1215; --panel:#151c20; --panel2:#1a2328; --line:#29343a; --fg:#e3e9ec; --muted:#8c9aa1;
+  --accent:#62a6ff; --accent-fg:#061322; --accent-soft:#16283d;
+  --ok:#4cc47d; --warn:#eeb23d; --bad:#ff6d6d; --info:#6db5e6;
+  --ok-bg:#11281b; --warn-bg:#2c2210; --bad-bg:#331718; --info-bg:#10212d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1215; --panel:#151c20; --panel2:#1a2328; --line:#29343a; --fg:#e3e9ec; --muted:#8c9aa1;
+  --accent:#62a6ff; --accent-fg:#061322; --accent-soft:#16283d;
+  --ok:#4cc47d; --warn:#eeb23d; --bad:#ff6d6d; --info:#6db5e6;
+  --ok-bg:#11281b; --warn-bg:#2c2210; --bad-bg:#331718; --info-bg:#10212d; color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-b);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:980px;margin:0 auto}
+h1,h2,h3{font-family:var(--font-d);font-weight:600;letter-spacing:.01em;text-wrap:balance;margin:0}
+h2{font-size:1.45rem} h3{font-size:1.12rem}
+p{margin:0} small,.muted{color:var(--muted)}
+.mono{font-family:var(--font-m);font-size:.86em}
+.num{font-variant-numeric:tabular-nums}
+
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:12px 0;margin-inline:-4px;padding-inline:4px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:1.7rem;font-weight:700;display:flex;align-items:baseline;gap:8px}
+.brand h1 span{font-family:var(--font-m);font-size:.72rem;font-weight:400;color:var(--muted);letter-spacing:.04em}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;font-size:.82rem;font-weight:600;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.on .dot{background:var(--ok)} .pill.sim .dot{background:var(--warn)} .pill.err .dot{background:var(--bad)}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;margin-top:10px;border-bottom:1px solid var(--line);scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{font:600 .95rem var(--font-d);letter-spacing:.04em;text-transform:uppercase;background:none;border:0;color:var(--muted);
+  padding:9px 12px 10px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+main{padding-top:18px}
+section.view{display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;gap:12px;min-width:0}
+.card.flat{background:var(--panel2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+.btn{font:600 .98rem var(--font-b);border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);
+  padding:10px 16px;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+input,select{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px;min-width:0}
+label.f{display:grid;gap:4px;font-size:.85rem;color:var(--muted);flex:1 1 140px}
+
+.lvl{display:inline-block;font:700 .72rem var(--font-m);letter-spacing:.06em;padding:3px 7px;border-radius:5px;text-transform:uppercase;white-space:nowrap}
+.lvl.OK{background:var(--ok-bg);color:var(--ok)} .lvl.ATENCAO{background:var(--warn-bg);color:var(--warn)}
+.lvl.PROBLEMA{background:var(--bad-bg);color:var(--bad)} .lvl.INFO{background:var(--info-bg);color:var(--info)}
+.finding{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.finding:first-child{border-top:0;padding-top:0}
+.finding b{font-weight:600}
+.finding p{grid-column:2;color:var(--muted);font-size:.93rem}
+
+.cap{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start}
+.cap .lvl{margin-top:2px}
+.steps{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.notice{border-radius:var(--r);padding:12px 14px;border:1px solid var(--line);background:var(--panel2);display:grid;gap:6px}
+.notice.warn{background:var(--warn-bg);border-color:transparent}
+.notice.bad{background:var(--bad-bg);border-color:transparent}
+.notice.info{background:var(--info-bg);border-color:transparent}
+.copybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.copybox code{font-family:var(--font-m);font-size:.85rem;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;word-break:break-all;flex:1 1 220px}
+
+/* Instrumentos ao vivo */
+.gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:grid;gap:2px;min-width:0}
+.g .k{font:600 .72rem var(--font-m);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.g .v{font:600 2rem/1.05 var(--font-d);font-variant-numeric:tabular-nums}
+.g .v small{font:500 .9rem var(--font-b);color:var(--muted);margin-left:3px}
+.g.wide{grid-column:1/-1}
+.trim{display:grid;gap:8px}
+.trimbar{position:relative;height:18px;border-radius:5px;overflow:hidden;
+  background:linear-gradient(90deg,var(--bad-bg) 0 16.6%,var(--warn-bg) 16.6% 33.3%,var(--ok-bg) 33.3% 66.6%,var(--warn-bg) 66.6% 83.3%,var(--bad-bg) 83.3% 100%)}
+.trimbar i{position:absolute;top:-2px;bottom:-2px;width:4px;margin-left:-2px;background:var(--fg);border-radius:2px;transition:left .3s}
+.trimscale{display:flex;justify-content:space-between;font:400 .72rem var(--font-m);color:var(--muted)}
+.spark{width:100%;height:56px;display:block}
+.spark .ln{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.spark .ref{stroke:var(--muted);stroke-dasharray:3 4;stroke-width:1;vector-effect:non-scaling-stroke}
+.rec{display:inline-flex;align-items:center;gap:6px;font:600 .85rem var(--font-m)}
+.rec::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--bad);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){.rec::before{animation:none}.trimbar i{transition:none}}
+
+/* Tabelas */
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 .74rem var(--font-m);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.dtc{font:600 1rem var(--font-m)}
+.cyl{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cyl div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}
+.cyl div.hit{background:var(--bad-bg);border-color:var(--bad)}
+.cyl b{display:block;font:600 1.7rem var(--font-d)}
+.suspect{display:grid;gap:6px;padding:12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--bad)}
+.log{font-family:var(--font-m);font-size:.76rem;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;
+  max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-all;color:var(--muted)}
+details summary{cursor:pointer;font-weight:600}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);
+  padding:10px 16px;border-radius:8px;font-weight:600;z-index:20;max-width:calc(100% - 32px)}
+.ex{font:700 .7rem var(--font-m);letter-spacing:.08em;color:var(--warn);background:var(--warn-bg);padding:3px 7px;border-radius:5px;text-transform:uppercase}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:500;min-width:0;overflow-wrap:anywhere}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="brand">
+    <h1>Sandero OBD <span>ELM327 · OBD-II</span></h1>
+    <span id="status" class="pill"><span class="dot"></span><span id="statusTxt">Desconectado</span></span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="conectar" aria-selected="true">Conectar</button>
+    <button role="tab" data-tab="diag" aria-selected="false">Códigos</button>
+    <button role="tab" data-tab="vivo" aria-selected="false">Ao vivo</button>
+    <button role="tab" data-tab="resultado" aria-selected="false">Resultado</button>
+    <button role="tab" data-tab="historico" aria-selected="false">Histórico</button>
+    <button role="tab" data-tab="guia" aria-selected="false">Guia</button>
+  </nav>
+</header>
+
+<main>
+<!-- ============ CONECTAR ============ -->
+<section class="view" id="v-conectar">
+  <div class="card">
+    <div class="row between"><h2>Ligar no carro</h2><small id="envTag"></small></div>
+    <ol class="steps">
+      <li>Encaixe o ELM327 no conector OBD. No Sandero 2015 ele fica <b>dentro do porta-luvas</b> (lado do passageiro), às vezes atrás de uma tampinha no fundo. Depois <b>ligue a ignição</b> ou o motor.</li>
+      <li>Feche outros apps que usam o ELM (Torque, Car Scanner...). Ele aceita uma conexão por vez.</li>
+      <li>Toque no botão do tipo do seu ELM. Se não souber: ELM que pediu PIN (1234) no pareamento é <b>clássico</b>; o que conecta sem PIN costuma ser <b>BLE</b>.</li>
+    </ol>
+    <div id="capList" class="grid2"></div>
+    <div id="blockedBox" hidden></div>
+    <div class="grid2">
+      <button class="btn primary block" id="btnSerial">Bluetooth clássico (pareado, PIN 1234)</button>
+      <button class="btn primary block" id="btnBle">Bluetooth LE (sem PIN)</button>
+    </div>
+    <button class="btn block" id="btnSim">Testar com carro simulado (exemplo, não é o seu carro)</button>
+    <button class="btn danger block" id="btnDisc" hidden>Desconectar</button>
+    <div id="connMsg" hidden></div>
+  </div>
+  <div class="card" id="connInfo" hidden>
+    <h3>Conexão</h3>
+    <dl class="kv" id="connKv"></dl>
+  </div>
+  <div class="card flat">
+    <details>
+      <summary>Comunicação com o ELM (para depurar)</summary>
+      <div class="log" id="log" style="margin-top:10px">Nada ainda.</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ CODIGOS ============ -->
+<section class="view" id="v-diag" hidden>
+  <div class="card">
+    <div class="row between"><h2>Códigos e autotestes</h2>
+      <div class="row"><button class="btn" id="btnScan">Ler de novo</button><button class="btn danger" id="btnClear">Apagar códigos</button></div></div>
+    <div id="clearConfirm" class="notice warn" hidden>
+      <b>Apagar os códigos?</b>
+      <p>Isso também zera as correções que a injeção aprendeu e os autotestes. Só faça depois de anotar os códigos e consertar a causa. Os códigos que voltarem depois disso são os que importam.</p>
+      <div class="row"><button class="btn danger" id="btnClearYes">Apagar agora</button><button class="btn" id="btnClearNo">Cancelar</button></div>
+    </div>
+    <div id="diagBody"><p class="muted">Conecte no carro para ler. Os códigos <b>pendentes</b> são os mais importantes aqui: a falha já foi detectada, mas ainda não acendeu a luz.</p></div>
+  </div>
+  <div class="card">
+    <h3>Falha de ignição por cilindro</h3>
+    <p class="muted">Contadores que a própria injeção guarda (modo 06). Nem toda ECU informa.</p>
+    <div id="misfireBody"><p class="muted">Aparece depois de conectar.</p></div>
+  </div>
+  <div class="card">
+    <div class="row between"><h3>Dados de fábrica da Renault</h3><button class="btn" id="btnRen">Ler dados Renault</button></div>
+    <p class="muted">Leitura direta da injeção Valeo V42 do K7M, com os endereços da base de diagnóstico da Renault: falhas de ignição e detonação por cilindro, tempo de injeção de cada bico e quanto etanol a injeção acha que tem no tanque. Só faz leitura, não altera nada. Ainda não foi conferida no seu carro: o que a injeção não responder aparece como "--".</p>
+    <div id="renBody"></div>
+  </div>
+  <div class="card">
+    <h3>Autotestes da injeção (prontidão)</h3>
+    <div id="readyBody"><p class="muted">Aparece depois de conectar.</p></div>
+  </div>
+</section>
+
+<!-- ============ AO VIVO ============ -->
+<section class="view" id="v-vivo" hidden>
+  <div class="card">
+    <div class="row between">
+      <div class="row"><h2>Ao vivo</h2><span id="recTag" class="rec" hidden>GRAVANDO</span><span id="liveStat" class="mono muted"></span></div>
+      <div class="row">
+        <button class="btn primary" id="btnLive">Iniciar leitura</button>
+        <button class="btn" id="btnFinish" disabled>Encerrar e analisar</button>
+      </div>
+    </div>
+    <p class="muted" id="liveHint">Motor quente (ventoinha já ligou). Ideal: 5 min parado em marcha lenta e 10 min rodando. Tudo é gravado para a análise.</p>
+  </div>
+  <div class="g wide trim card">
+    <div class="row between"><span class="k" style="font:600 .78rem var(--font-m);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Correção total de combustível (curta + longa)</span>
+      <b class="num" id="trimVal" style="font:600 1.6rem var(--font-d)">--</b></div>
+    <div class="trimbar"><i id="trimMark" style="left:50%"></i></div>
+    <div class="trimscale"><span>-30% rica</span><span>-10</span><span>0</span><span>+10</span><span>pobre +30%</span></div>
+    <small>Positivo = a injeção está colocando combustível a mais porque a sonda lê mistura pobre. Normal: entre -10% e +10%.</small>
+  </div>
+  <div class="gauges" id="gauges"></div>
+  <div class="grid2">
+    <div class="card"><div class="row between"><h3>Sonda antes do catalisador</h3><b class="num" id="o2Now">--</b></div>
+      <svg class="spark" id="sparkO2" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      <small>Deve subir e descer o tempo todo entre ~0,1 V (pobre) e ~0,8 V (rica). Linha tracejada: 0,45 V.</small></div>
+    <div class="card"><div class="row between"><h3>Rotação</h3><b class="num" id="rpmNow">--</b></div>
+      <svg class="spark" id="sparkRpm" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      <small>Na marcha lenta a linha deve ficar quase reta. Quedas e trancos indicam falha de ignição.</small></div>
+  </div>
+  <div class="card">
+    <div class="row between"><h3>Teste de marcha lenta (40 s)</h3><button class="btn" id="btnQuick">Fazer teste</button></div>
+    <p class="muted">Lê só rotação e sonda, bem mais rápido, para pegar falha de ignição. Motor quente, parado, sem acelerar e com ar-condicionado desligado.</p>
+    <div id="quickBody"></div>
+  </div>
+</section>
+
+<!-- ============ RESULTADO ============ -->
+<section class="view" id="v-resultado" hidden>
+  <div class="card">
+    <div class="row between"><h2 id="resTitle">Resultado</h2><span id="resTag"></span></div>
+    <p class="muted" id="resSub"></p>
+    <div id="suspects" class="grid2"></div>
+  </div>
+  <div class="card"><h3>O que os dados mostram</h3><div id="findings"></div></div>
+  <div class="card" id="metricsCard"><h3>Números da sessão</h3><div class="tw"><table id="metricsTbl"></table></div></div>
+  <div class="card">
+    <h3>Guardar e exportar</h3>
+    <div class="row">
+      <label class="f">Nome desta sessão<input id="sessName" placeholder="Ex.: antes de mexer nos cabos"></label>
+      <button class="btn primary" id="btnSave">Salvar no histórico</button>
+      <button class="btn" id="btnCsv">Exportar CSV</button>
+    </div>
+    <div class="row">
+      <label class="btn" for="fileCsv">Importar CSV (deste app, do programa do PC, Car Scanner ou Torque)</label>
+      <input type="file" id="fileCsv" accept=".csv,.txt,text/csv" hidden>
+    </div>
+    <small id="saveMsg"></small>
+  </div>
+</section>
+
+<!-- ============ HISTORICO ============ -->
+<section class="view" id="v-historico" hidden>
+  <div class="card">
+    <h2>Antes e depois</h2>
+    <p class="muted">Compare as sessões salvas: o conserto certo faz a correção total cair para perto de 0% e a lenta ficar estável. Fica salvo só neste aparelho e neste navegador.</p>
+    <div class="notice warn" id="memNote" hidden><b>Este navegador não deixa guardar dados aqui.</b><p>O histórico vale só enquanto a página estiver aberta. Exporte o CSV para não perder as leituras.</p></div>
+    <div class="tw"><table id="histTbl"></table></div>
+  </div>
+  <div class="card">
+    <h3>Consumo real</h3>
+    <p class="muted">Anote cada abastecimento de tanque cheio. Referência oficial do Stepway Easy'R: gasolina 9,6 km/l na cidade e 11,4 na estrada; etanol 6,8 e 8,2. Depois de trocar de combustível, rode uns 10 km antes de medir.</p>
+    <form class="row" id="fuelForm">
+      <label class="f">Data<input type="date" id="fDate" required></label>
+      <label class="f">Km rodados<input type="number" id="fKm" min="1" step="0.1" inputmode="decimal" required placeholder="ex.: 312"></label>
+      <label class="f">Litros<input type="number" id="fL" min="1" step="0.01" inputmode="decimal" required placeholder="ex.: 41,5"></label>
+      <label class="f">Combustível<select id="fFuel"><option>Gasolina</option><option>Etanol</option><option>Misturado</option></select></label>
+      <button class="btn primary" type="submit">Adicionar</button>
+    </form>
+    <div class="tw"><table id="fuelTbl"></table></div>
+  </div>
+</section>
+
+<!-- ============ GUIA ============ -->
+<section class="view" id="v-guia" hidden>
+  <div class="card">
+    <h2>Qual celular e qual ELM funcionam</h2>
+    <div class="tw"><table>
+      <tr><th>Aparelho</th><th>ELM clássico (pede PIN)</th><th>ELM BLE (sem PIN)</th></tr>
+      <tr><td>Android + Chrome</td><td><span class="lvl OK">Funciona</span><br><small>Chrome 138 ou mais novo. Pareie antes nas configurações de Bluetooth do Android.</small></td><td><span class="lvl OK">Funciona</span><br><small>Não precisa parear antes.</small></td></tr>
+      <tr><td>iPhone</td><td><span class="lvl PROBLEMA">Não funciona</span><br><small>A Apple não deixa nenhum app usar esse tipo de Bluetooth.</small></td><td><span class="lvl ATENCAO">Só pelo app Bluefy</span><br><small>Safari e Chrome do iPhone não têm Bluetooth para sites. Abra este endereço no navegador Bluefy.</small></td></tr>
+      <tr><td>Notebook (Chrome ou Edge)</td><td><span class="lvl OK">Funciona</span><br><small>Pareie no Windows antes.</small></td><td><span class="lvl OK">Funciona</span></td></tr>
+      <tr><td>Dentro do Claude</td><td colspan="2"><span class="lvl INFO">Só simulação e análise</span><br><small>O Claude bloqueia Bluetooth para páginas. Use o endereço direto do app para ligar no carro, e importe aqui o CSV se quiser.</small></td></tr>
+    </table></div>
+    <p class="muted">Sem jeito de conectar? Use o app gratuito <b>Car Scanner</b> ou o <b>Torque</b>, grave um registro e importe o CSV na aba Resultado. A análise é a mesma.</p>
+  </div>
+  <div class="card">
+    <h2>Roteiro do teste</h2>
+    <ol class="steps">
+      <li><b>Motor frio:</b> conecte e veja a aba Códigos. Anote principalmente os <b>pendentes</b>.</li>
+      <li>Ligue e deixe esquentar até a ventoinha ligar (o app mostra a temperatura).</li>
+      <li>Na aba Ao vivo, toque <b>Iniciar leitura</b>. Fique uns 5 minutos parado em marcha lenta.</li>
+      <li>Faça o <b>teste de marcha lenta</b> de 40 s.</li>
+      <li>Rode uns 10 minutos (quem dirige não mexe no celular; deixe ele preso no suporte).</li>
+      <li><b>Encerrar e analisar</b>, depois salve como "Antes".</li>
+      <li>Depois do conserto, repita tudo e salve como "Depois". Compare no Histórico.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>Valores de referência (motor quente)</h2>
+    <div class="tw"><table>
+      <tr><th>Leitura</th><th>Normal</th><th>Se estiver fora</th></tr>
+      <tr><td>Correção total (curta + longa)</td><td>-10% a +10%</td><td>Acima de +10%: falta combustível ou sobra ar/oxigênio (falha de ignição, entrada falsa de ar, bomba/bico). Abaixo de -10%: mistura rica (bico vazando, pressão alta).</td></tr>
+      <tr><td>Temperatura do motor</td><td>88 a 100 °C (termostato abre perto de 89 °C)</td><td>Abaixo de 80 °C depois de rodar: termostato aberto. O motor injeta como se estivesse frio.</td></tr>
+      <tr><td>Sonda antes do catalisador</td><td>Oscila 0,1 a 0,8 V</td><td>Sempre baixa: pobre ou falha de ignição. Sempre alta: rica. Parada ou lenta: sonda gasta.</td></tr>
+      <tr><td>Sonda depois do catalisador</td><td>Estável, quase sem oscilar</td><td>Se sobe e desce junto com a sonda da frente: catalisador fraco.</td></tr>
+      <tr><td>Marcha lenta</td><td>750 ± 50 rpm, estável (varia menos de ±35 rpm)</td><td>Trancos e quedas: falha de ignição. Alta com motor quente: entrada de ar ou ar-condicionado ligado.</td></tr>
+      <tr><td>Avanço na lenta</td><td>4,75° ± 3°</td><td>Bem abaixo disso: a injeção está atrasando o ponto (detonação, vela errada).</td></tr>
+      <tr><td>MAP na lenta</td><td>28 a 40 kPa</td><td>Alto: vácuo fraco (entrada de ar, queima ruim, ponto).</td></tr>
+      <tr><td>Sistema de combustível</td><td>Malha fechada</td><td>Malha aberta com motor quente: a injeção está ignorando a sonda.</td></tr>
+      <tr><td>Tensão com motor ligado</td><td>13,5 a 14,5 V</td><td>Abaixo de 13 V: alternador ou bateria.</td></tr>
+    </table></div>
+  </div>
+  <div class="card">
+    <h2>O seu carro: Sandero Stepway 2015 Easy'R</h2>
+    <dl class="kv">
+      <dt>Motor</dt><dd>K7M 1.6 8V Hi-Power flex (o Easy'R só existiu com o 8V). 98 cv gasolina / 106 cv etanol, taxa de compressão 12:1, injeção multiponto sequencial e um 5º bico de partida a frio, alimentado pelo tanquinho de gasolina.</dd>
+      <dt>Ignição</dt><dd>Bobina dupla de centelha perdida com 4 cabos. Um lado da bobina dispara os cilindros <b>1 e 4</b>, o outro os <b>2 e 3</b>.</dd>
+      <dt>Cilindro 1</dt><dd>Fica do <b>lado do câmbio</b> (volante do motor). A numeração segue 1-2-3-4 até o lado da correia.</dd>
+      <dt>Sondas lambda</dt><dd>Duas: uma antes e uma depois do catalisador.</dd>
+      <dt>Diagnóstico</dt><dd>Conector OBD dentro do porta-luvas. Tudo em rede CAN (11 bits, 500 kbps). Injeção responde em 7E8, câmbio Easy'R em 7E9.</dd>
+      <dt>Consumo oficial</dt><dd>Etanol 6,8 km/l cidade, 8,2 estrada. Gasolina 9,6 cidade, 11,4 estrada. <b>5,3 km/l está abaixo do pior caso oficial, mesmo com etanol.</b></dd>
+      <dt>Lenta quente</dt><dd>750 ± 50 rpm, avanço de ignição na lenta 4,75° ± 3° (manual do proprietário).</dd>
+    </dl>
+    <small>Fontes: manual Renault do Sandero (geração B52), testes da Carzin e AutoEntusiastas de 2015, Oficina Brasil, O Mecânico e a base DDT4ALL da Renault. Confira o código do motor na plaqueta, se quiser ter certeza absoluta.</small>
+  </div>
+  <div class="card">
+    <h2>Conferir depois da troca de velas e cabos</h2>
+    <p class="muted">O consumo piorou logo depois da troca. Isso aponta primeiro para o serviço feito:</p>
+    <ol class="steps">
+      <li><b>Cabos nos pares certos.</b> Siga cada cabo da bobina até a vela. Os cilindros 1 e 4 têm que sair do <b>mesmo lado</b> da bobina, e os 2 e 3 do outro lado. Trocar 1 com 4 (ou 2 com 3) não muda nada. Trocar um cabo de um par para o outro (1 com 2, por exemplo) faz o cilindro faiscar fora de hora e falhar. Os cabos têm comprimentos diferentes: um cabo esticado demais ou sobrando é sinal de troca.</li>
+      <li><b>Encaixe.</b> Cada cabo tem que estalar até o fim, na vela e na bobina. Cabo meio encaixado falha só às vezes e não acende a luz. Tire sempre pela capa, nunca puxando o fio.</li>
+      <li><b>Modelo da vela.</b> Use a que está na <b>etiqueta do cofre do motor</b>, como manda o manual. A aplicação mais citada para o Sandero 1.6 8V flex é a NGK BKR6E-D (BKR6ED); confira a embalagem.</li>
+      <li><b>Folga do eletrodo.</b> Cerca de 0,9 a 0,95 mm, medida com calibre. O aperto é de 25 a 30 Nm.</li>
+      <li><b>Código dos cabos.</b> Magneti Marelli CVMR1302 (equivalentes NGK SC-R13 e Bosch F00099C135) é o jogo listado para o K7M. Há loja que indica CVMR1102 para 2014: confira o código no jogo instalado.</li>
+      <li><b>Bobina.</b> Cabos novos podem expor uma bobina fraca. Cada enrolamento tem cerca de 7 kΩ. Procure trincas, marcas de faísca ou umidade.</li>
+      <li><b>Teste prático.</b> À noite, com o capô aberto e o motor ligado: faísca fugindo pelos cabos aparece como estalos azulados.</li>
+    </ol>
+    <div class="notice warn"><b>Não rode muito com falha de ignição.</b><p>O manual avisa que vela ou cabo com defeito causa falha de queima e superaquece o catalisador. O conserto é barato; um catalisador novo não é.</p></div>
+  </div>
+  <div class="card">
+    <h2>Outras causas de consumo alto neste carro</h2>
+    <ol class="steps">
+      <li><b>Combustível trocado.</b> Depois de trocar de gasolina para etanol (ou o contrário), o manual pede de 7 a 10 km ou pelo menos 10 minutos rodando para a injeção se adaptar. Anote sempre qual combustível estava no tanque.</li>
+      <li><b>Termostato ou sensor de temperatura.</b> O motor deve passar de 85 °C. Se ficar frio, a injeção enriquece a mistura o tempo todo.</li>
+      <li><b>Sondas lambda, sensor MAP e corpo de borboleta sujo.</b> São as causas mais citadas por donos de Sandero e Logan 1.6 8V.</li>
+      <li><b>Câmbio Easy'R.</b> Embreagem patinando ou câmbio demorando a subir marcha aumentam o consumo. É normal a lenta ficar mais alta e as trocas acontecerem em rotação maior nos primeiros minutos com o motor frio. Segurar o carro em subida no acelerador esquenta a embreagem.</li>
+    </ol>
+  </div>
+</section>
+</main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+// Endereco publico do app (fora do Claude), para conectar no carro. Preenchido na publicacao.
+const STANDALONE_URL = "https://igorzapparoli.github.io/sandero-obd/";
+
+// ------------------------------------------------------------------ utilidades
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isNum = v => typeof v === "number" && isFinite(v);
+const avg = a => { a = a.filter(isNum); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; };
+const pstd = a => { a = a.filter(isNum); if (a.length < 2) return null; const m = avg(a); return Math.sqrt(avg(a.map(x => (x - m) ** 2))); };
+const mx = a => { a = a.filter(isNum); return a.length ? Math.max(...a) : null; };
+const mn = a => { a = a.filter(isNum); return a.length ? Math.min(...a) : null; };
+const hex2 = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUpperCase().padStart(2, "0");
+const hex4 = n => Math.max(0, Math.min(65535, Math.round(n))).toString(16).toUpperCase().padStart(4, "0");
+const bytesOf = h => { const b = []; for (let i = 0; i + 1 < h.length; i += 2) b.push(parseInt(h.slice(i, i + 2), 16)); return b; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmt1 = (v, d = 1) => isNum(v) ? v.toFixed(d).replace(".", ",") : "--";
+const sgn = (v, d = 1) => isNum(v) ? (v > 0 ? "+" : "") + v.toFixed(d).replace(".", ",") : "--";
+const nowHMS = () => new Date().toLocaleTimeString("pt-BR");
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 3200); }
+// localStorage com reserva em memoria (navegacao privada ou armazenamento bloqueado)
+const store = {
+  mem: {}, persist: true,
+  get(k, d) {
+    if (k in this.mem) return JSON.parse(this.mem[k]);
+    try { const v = localStorage.getItem("sandero-obd:" + k); return v ? JSON.parse(v) : d; } catch { this.persist = false; return d; }
+  },
+  set(k, v) {
+    const s = JSON.stringify(v);
+    try { localStorage.setItem("sandero-obd:" + k, s); delete this.mem[k]; return true; }
+    catch (e) {
+      if (e && e.name === "QuotaExceededError") return false;
+      this.persist = false; this.mem[k] = s; return true;
+    }
+  }
+};
+
+// ------------------------------------------------------------------ tabela OBD
+const u16 = d => d[0] * 256 + d[1];
+const PIDS = {
+  0x03: { k: "status_comb", n: "Sistema de combustível", u: "", b: 2, f: d => d[0] },
+  0x04: { k: "carga", n: "Carga do motor", u: "%", b: 1, f: d => d[0] * 100 / 255 },
+  0x05: { k: "temp_motor", n: "Temp. do motor", u: "°C", b: 1, f: d => d[0] - 40 },
+  0x06: { k: "stft", n: "Correção curta", u: "%", b: 1, f: d => (d[0] - 128) * 100 / 128 },
+  0x07: { k: "ltft", n: "Correção longa", u: "%", b: 1, f: d => (d[0] - 128) * 100 / 128 },
+  0x0B: { k: "map", n: "Pressão coletor", u: "kPa", b: 1, f: d => d[0] },
+  0x0C: { k: "rpm", n: "Rotação", u: "rpm", b: 2, f: d => u16(d) / 4 },
+  0x0D: { k: "vel", n: "Velocidade", u: "km/h", b: 1, f: d => d[0] },
+  0x0E: { k: "avanco", n: "Avanço ignição", u: "°", b: 1, f: d => d[0] / 2 - 64 },
+  0x0F: { k: "temp_ar", n: "Temp. do ar", u: "°C", b: 1, f: d => d[0] - 40 },
+  0x10: { k: "maf", n: "Fluxo de ar", u: "g/s", b: 2, f: d => u16(d) / 100 },
+  0x11: { k: "borboleta", n: "Borboleta", u: "%", b: 1, f: d => d[0] * 100 / 255 },
+  0x14: { k: "o2_b1s1", n: "Sonda pré-cat", u: "V", b: 2, f: d => d[0] / 200 },
+  0x15: { k: "o2_b1s2", n: "Sonda pós-cat", u: "V", b: 2, f: d => d[0] / 200 },
+  0x2F: { k: "nivel_comb", n: "Nível tanque", u: "%", b: 1, f: d => d[0] * 100 / 255 },
+  0x42: { k: "tensao_ecu", n: "Tensão ECU", u: "V", b: 2, f: d => u16(d) / 1000 },
+  0x44: { k: "lambda_cmd", n: "Lambda pedido", u: "", b: 2, f: d => u16(d) * 2 / 65536 },
+  0x52: { k: "etanol", n: "Etanol", u: "%", b: 1, f: d => d[0] * 100 / 255 },
+  0x5C: { k: "temp_oleo", n: "Temp. do óleo", u: "°C", b: 1, f: d => d[0] - 40 },
+};
+const FAST = [0x0C, 0x0D, 0x05, 0x06, 0x07, 0x14, 0x0B, 0x0E, 0x04, 0x11, 0x03];
+const SLOW = [0x0F, 0x15, 0x10, 0x44, 0x52, 0x42, 0x5C, 0x2F];
+const GAUGES = [0x0C, 0x0D, 0x05, 0x06, 0x07, 0x14, 0x15, 0x0B, 0x0E, 0x04, 0x11, 0x0F, 0x10, 0x44, 0x52, 0x5C, 0x2F];
+const FUEL_STATUS = { 1: "Malha aberta (frio)", 2: "Malha fechada", 4: "Malha aberta (carga)", 8: "Malha aberta (FALHA)", 16: "Fechada c/ falha sonda" };
+const PIDS_INFO = { 0x1C: "Norma OBD", 0x21: "Km com luz de injeção acesa", 0x30: "Aquecimentos desde que apagaram os códigos",
+  0x31: "Km desde que apagaram os códigos", 0x4D: "Minutos com luz acesa", 0x4E: "Minutos desde que apagaram os códigos" };
+const MONITORS = [[0, "Catalisador"], [1, "Catalisador aquecido"], [2, "Sistema evaporativo (canister)"], [3, "Ar secundário"],
+  [4, "Gás do ar-condicionado"], [5, "Sonda lambda"], [6, "Aquecedor da sonda"], [7, "EGR"]];
+const DTC_DESC = {
+  P0100: "Sensor MAF - circuito", P0105: "Sensor MAP - circuito", P0106: "Sensor MAP - faixa/desempenho", P0107: "Sensor MAP - sinal baixo",
+  P0108: "Sensor MAP - sinal alto", P0110: "Sensor temp. do ar - circuito", P0112: "Sensor temp. do ar - sinal baixo", P0113: "Sensor temp. do ar - sinal alto",
+  P0115: "Sensor temp. do motor - circuito", P0116: "Sensor temp. do motor - faixa", P0117: "Sensor temp. do motor - sinal baixo",
+  P0118: "Sensor temp. do motor - sinal alto", P0120: "Sensor da borboleta - circuito", P0122: "Borboleta - sinal baixo", P0123: "Borboleta - sinal alto",
+  P0125: "Motor demora a aquecer para malha fechada", P0128: "Termostato - temperatura abaixo do normal",
+  P0130: "Sonda pré-cat - circuito", P0131: "Sonda pré-cat - tensão baixa", P0132: "Sonda pré-cat - tensão alta", P0133: "Sonda pré-cat - resposta lenta",
+  P0134: "Sonda pré-cat - sem atividade", P0135: "Sonda pré-cat - aquecedor", P0136: "Sonda pós-cat - circuito", P0137: "Sonda pós-cat - tensão baixa",
+  P0138: "Sonda pós-cat - tensão alta", P0140: "Sonda pós-cat - sem atividade", P0141: "Sonda pós-cat - aquecedor",
+  P0170: "Correção de combustível - banco 1", P0171: "Mistura POBRE (falta combustível ou entra ar)", P0172: "Mistura RICA (excesso de combustível)",
+  P0201: "Bico injetor 1 - circuito", P0202: "Bico injetor 2 - circuito", P0203: "Bico injetor 3 - circuito", P0204: "Bico injetor 4 - circuito",
+  P0261: "Bico 1 - circuito baixo", P0264: "Bico 2 - circuito baixo", P0267: "Bico 3 - circuito baixo", P0270: "Bico 4 - circuito baixo",
+  P0300: "FALHA DE IGNIÇÃO aleatória ou em vários cilindros", P0301: "FALHA DE IGNIÇÃO no cilindro 1", P0302: "FALHA DE IGNIÇÃO no cilindro 2",
+  P0303: "FALHA DE IGNIÇÃO no cilindro 3", P0304: "FALHA DE IGNIÇÃO no cilindro 4", P0325: "Sensor de detonação - circuito",
+  P0335: "Sensor de rotação - circuito", P0340: "Sensor de fase - circuito", P0351: "Bobina A - circuito", P0352: "Bobina B - circuito",
+  P0353: "Bobina C - circuito", P0354: "Bobina D - circuito", P0420: "Catalisador - eficiência baixa", P0443: "Válvula do canister - circuito",
+  P0500: "Sensor de velocidade", P0505: "Controle de marcha lenta", P0506: "Marcha lenta abaixo do esperado", P0507: "Marcha lenta acima do esperado",
+  P0560: "Tensão do sistema", P0562: "Tensão do sistema baixa", P0563: "Tensão do sistema alta", P0601: "Módulo de injeção - memória",
+  P0700: "Câmbio: falha gravada no módulo do câmbio (Easy'R)",
+};
+// Leituras de fabrica da injecao Valeo V42 (K7M), base Renault DDT2000 "V42_2C_39_V01": servico 22 (somente leitura), 7E0 -> 7E8.
+const u24 = d => ((d[0] << 16) | (d[1] << 8) | d[2]) >>> 0;
+const RENAULT = [
+  { did: "2841", k: "mis1", n: "Falhas de ignição cil. 1", f: d => u16(d) },
+  { did: "2842", k: "mis2", n: "Falhas de ignição cil. 2", f: d => u16(d) },
+  { did: "2843", k: "mis3", n: "Falhas de ignição cil. 3", f: d => u16(d) },
+  { did: "2844", k: "mis4", n: "Falhas de ignição cil. 4", f: d => u16(d) },
+  { did: "2874", k: "misT", n: "Falhas de ignição (total)", f: d => u16(d) },
+  { did: "287B", k: "etanol", n: "Etanol estimado pela injeção", u: "%", f: d => u16(d) / 655.35 },
+  { did: "2881", k: "etanolPV", n: "Etanol (leitura pós-venda)", u: "%", f: d => u16(d) / 655.308 },
+  { did: "2872", k: "flexFat", n: "Fator flex no tempo de injeção", f: d => u16(d) / 1000 },
+  { did: "2851", k: "adFat", n: "Adaptação de mistura (fator)", f: d => (d[0] + 256) / 384 },
+  { did: "2852", k: "adOff", n: "Adaptação de mistura (deslocamento)", u: "µs", f: d => d[0] * 4 - 512 },
+  { did: "284E", k: "regul", n: "Estado da regulação", f: d => d[0] },
+  { did: "2854", k: "inj1", n: "Tempo de injeção cil. 1", u: "µs", f: d => (u24(d) & 0x1FFFF) * 4 },
+  { did: "2855", k: "inj2", n: "Tempo de injeção cil. 2", u: "µs", f: d => (u24(d) & 0x1FFFF) * 4 },
+  { did: "2856", k: "inj3", n: "Tempo de injeção cil. 3", u: "µs", f: d => (u24(d) & 0x1FFFF) * 4 },
+  { did: "2857", k: "inj4", n: "Tempo de injeção cil. 4", u: "µs", f: d => (u24(d) & 0x1FFFF) * 4 },
+  { did: "2847", k: "kn1", n: "Detonação cil. 1", f: d => u16(d) },
+  { did: "2848", k: "kn2", n: "Detonação cil. 2", f: d => u16(d) },
+  { did: "2849", k: "kn3", n: "Detonação cil. 3", f: d => u16(d) },
+  { did: "284A", k: "kn4", n: "Detonação cil. 4", f: d => u16(d) },
+  { did: "2001", k: "agua", n: "Temperatura da água", u: "°C", f: d => u16(d) * 0.1 - 273 },
+  { did: "2449", k: "o2mv", n: "Sonda antes do catalisador", u: "mV", f: d => u16(d) },
+  { did: "2807", k: "avanco", n: "Avanço de ignição", u: "°", f: d => (d[0] - 63) / 2.666 },
+];
+const REGUL = { 1: "Partida", 2: "Malha aberta", 4: "Plena carga", 8: "Pré-malha fechada", 16: "Malha fechada" };
+// consumo oficial do Stepway 1.6 8V Easy'R 2015 (km/l: cidade, estrada)
+const FUEL_REF = { Gasolina: [9.6, 11.4], Etanol: [6.8, 8.2] };
+const ELM_ERR = ["NODATA", "UNABLETOCONNECT", "CANERROR", "BUSERROR", "BUSBUSY", "STOPPED", "ERROR", "FBERROR", "DATAERROR", "BUFFERFULL", "NORESPONSE", "ACTALERT", "LVRESET"];
+
+// ------------------------------------------------------------------ transportes
+const SPP = "00001101-0000-1000-8000-00805f9b34fb";
+const BLE_SERVICES = ["0000fff0-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb", "000018f0-0000-1000-8000-00805f9b34fb",
+  "0000ffe5-0000-1000-8000-00805f9b34fb", "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "0000beef-0000-1000-8000-00805f9b34fb"];
+
+class BleTransport {
+  static async open() {
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+    const t = new BleTransport(); t.dev = dev; t.name = dev.name || "ELM327 BLE";
+    dev.addEventListener("gattserverdisconnected", () => t.onClose && t.onClose());
+    try {
+      const server = await dev.gatt.connect();
+      let services = [];
+      try { services = await server.getPrimaryServices(); } catch (e) { throw new Error("Não consegui ler os serviços do aparelho: " + e.message); }
+      for (const s of services) {
+        let chars = [];
+        try { chars = await s.getCharacteristics(); } catch { continue; }
+        const nt = chars.find(c => c.properties.notify || c.properties.indicate);
+        const wr = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+        if (nt && wr) { t.nt = nt; t.wr = wr; break; }
+      }
+      if (!t.nt) throw new Error("Esse aparelho não tem o canal de dados de um ELM327. Escolheu o aparelho certo?");
+      const dec = new TextDecoder();
+      t.nt.addEventListener("characteristicvaluechanged", e => t.onData && t.onData(dec.decode(e.target.value)));
+      await t.nt.startNotifications();
+    } catch (e) { t.onClose = null; try { dev.gatt.disconnect(); } catch {} throw e; }
+    return t;
+  }
+  async write(s) {
+    const data = new TextEncoder().encode(s);
+    for (let i = 0; i < data.length; i += 20) {
+      const part = data.slice(i, i + 20);
+      if (this.wr.properties.writeWithoutResponse && this.wr.writeValueWithoutResponse) await this.wr.writeValueWithoutResponse(part);
+      else await this.wr.writeValue(part);
+    }
+  }
+  async close() { try { this.dev.gatt.disconnect(); } catch {} }
+}
+
+class SerialTransport {
+  static async open() {
+    const android = /Android/i.test(navigator.userAgent);
+    const opts = { allowedBluetoothServiceClassIds: [SPP] };
+    if (android) opts.filters = [{ bluetoothServiceClassId: SPP }];
+    const port = await navigator.serial.requestPort(opts);
+    await port.open({ baudRate: 38400 });
+    const t = new SerialTransport(); t.port = port; t.name = "ELM327 (porta serial)";
+    t.writer = port.writable.getWriter();
+    t.reading = true;
+    t.loop = (async () => {
+      const dec = new TextDecoder();
+      const soft = ["BreakError", "FramingError", "ParityError", "BufferOverrunError"];
+      while (t.reading && port.readable) {
+        t.reader = port.readable.getReader();
+        let fatal = false;
+        try {
+          while (true) { const { value, done } = await t.reader.read(); if (done) break; if (value) t.onData && t.onData(dec.decode(value)); }
+        } catch (e) { fatal = !soft.includes(e && e.name); }   // erro leve: abre outra leitura e segue
+        finally { try { t.reader.releaseLock(); } catch {} }
+        if (fatal) break;
+      }
+      if (t.reading) t.onClose && t.onClose();
+    })();
+    return t;
+  }
+  async write(s) { await this.writer.write(new TextEncoder().encode(s)); }
+  async close() {
+    this.reading = false;
+    try { await this.reader?.cancel(); } catch {}
+    try { await Promise.race([this.loop, sleep(1500)]); } catch {}   // espera o laço de leitura soltar a porta
+    try { this.writer.releaseLock(); } catch {}
+    try { await this.port.close(); } catch {}
+  }
+}
+
+// ------------------------------------------------------------------ carro simulado
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+const SIM = {
+  // carro com falha de ignicao leve no cilindro 2 e mistura corrigida para pobre
+  state(t) {
+    const ect = Math.min(91, 66 + t * 1.2);
+    const idle = (t % 80) < 40;
+    const miss = Math.random() < 0.09;
+    const closed = ect >= 70;
+    const s = {};
+    if (idle) { s.rpm = 770 + gauss() * 22 - (miss ? 170 : 0); s.vel = 0; s.map = 37 + gauss() * 1.4 + (miss ? 4 : 0); s.load = 24 + gauss(); s.tps = 0; s.adv = 9 + gauss(); }
+    else { s.rpm = 2300 + gauss() * 55 - (miss ? 120 : 0); s.vel = 58 + gauss() * 3; s.map = 56 + gauss() * 3; s.load = 46 + gauss() * 3; s.tps = 14 + gauss() * 2; s.adv = 24 + gauss() * 2; }
+    s.ect = ect; s.status = closed ? 2 : 1;
+    s.ltft = closed ? 17.2 : 0; s.stft = closed ? (idle ? 9 : 4) + gauss() * 4 : 0;
+    s.o2 = closed ? (Math.random() < (idle ? 0.22 : 0.35) ? 0.62 + Math.random() * 0.2 : 0.08 + Math.random() * 0.25) : 0.45;
+    s.o2b = 0.63 + gauss() * 0.03; s.iat = 34; s.volt = 13.9 + gauss() * 0.05;
+    return s;
+  },
+  pidHex(p, s) {
+    switch (p) {
+      case 0x03: return hex2(s.status) + "00"; case 0x04: return hex2(s.load * 2.55); case 0x05: return hex2(s.ect + 40);
+      case 0x06: return hex2(s.stft * 1.28 + 128); case 0x07: return hex2(s.ltft * 1.28 + 128); case 0x0B: return hex2(s.map);
+      case 0x0C: return hex4(s.rpm * 4); case 0x0D: return hex2(s.vel); case 0x0E: return hex2((s.adv + 64) * 2); case 0x0F: return hex2(s.iat + 40);
+      case 0x11: return hex2(s.tps * 2.55); case 0x14: return hex2(s.o2 * 200) + "FF"; case 0x15: return hex2(s.o2b * 200) + "FF";
+      case 0x2F: return "80"; case 0x42: return hex4(s.volt * 1000); case 0x44: return "8000";
+    }
+    return null;
+  },
+  sup: new Set([0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x11, 0x13, 0x14, 0x15, 0x1C, 0x20, 0x21, 0x2F, 0x30, 0x31, 0x33, 0x40, 0x42, 0x44, 0x4D, 0x4E]),
+};
+function simFrame(h) {
+  const n = h.length / 2;
+  if (n <= 7) return h;
+  const out = [n.toString(16).toUpperCase().padStart(3, "0"), "0:" + h.slice(0, 12)];
+  let rest = h.slice(12), i = 1;
+  while (rest) { out.push((i % 16).toString(16).toUpperCase() + ":" + rest.slice(0, 14).padEnd(14, "0")); rest = rest.slice(14); i++; }
+  return out.join("\r");
+}
+function simIsoTp(id, h) {
+  const b = bytesOf(h), n = b.length, hx = a => a.map(hex2).join(""), pad = a => { while (a.length < 8) a.push(0x55); return a; };
+  if (n <= 7) return id + hx(pad([n, ...b]));
+  const out = [id + hx([0x10 | (n >> 8), n & 255, ...b.slice(0, 6)])];
+  for (let i = 6, sn = 1; i < n; i += 7, sn++) out.push(id + hx(pad([0x20 | (sn & 15), ...b.slice(i, i + 7)])));
+  return out.join("\r");
+}
+class SimTransport {
+  // motor em 7E8 e um segundo modulo (cambio) em 7E9, que tambem responde a algumas perguntas
+  constructor() { this.t0 = performance.now(); this.name = "Carro simulado"; this.pending = true; this.h1 = false; }
+  static async open() { return new SimTransport(); }
+  async write(s) {
+    for (const c of s.split("\r").map(x => x.trim().toUpperCase()).filter(Boolean)) {
+      const r = this.render(this.resp(c));
+      setTimeout(() => this.onData && this.onData(r + "\r\r>"), c.startsWith("AT") ? 15 : 45 + Math.random() * 35);
+    }
+  }
+  async close() {}
+  render(r) {
+    if (typeof r === "string") return r;
+    if (!r.length) return "NO DATA";
+    return r.map(([id, h]) => this.h1 ? simIsoTp(id, h) : simFrame(h)).join("\r");
+  }
+  mask(base, set) { let m = 0; for (let i = 0; i < 32; i++) if (set.has(base + i + 1)) m |= 1 << (31 - i); return (m >>> 0).toString(16).toUpperCase().padStart(8, "0"); }
+  resp(c) {
+    if (c === "ATZ" || c === "ATI") return "ELM327 v1.5";
+    if (c === "ATH1") { this.h1 = true; return "OK"; }
+    if (c === "ATH0") { this.h1 = false; return "OK"; }
+    if (c.startsWith("ATSH")) { this.sh = c.slice(4); return "OK"; }
+    if (/^(22|10)/.test(c)) {
+      if (this.sh !== "7E0") return "NO DATA";   // pedidos de fabrica so vao direto para a injecao
+      if (c === "10C0") return [["7E8", "50C0"]];
+      if (c === "1081") return [["7E8", "5081"]];
+      const t = (performance.now() - this.t0) / 1000, st = SIM.state(t), mis2 = 30 + Math.floor(t * 1.5);
+      const D = { "2841": hex4(2), "2842": hex4(mis2), "2843": hex4(0), "2844": hex4(1), "2874": hex4(33 + Math.floor(t * 1.5)),
+        "287B": hex4(27 * 655.35), "2881": hex4(27 * 655.308), "2872": hex4(1040), "2851": hex2(174), "2852": hex2(138), "284E": hex2(st.status === 2 ? 16 : 2),
+        "2854": "00" + hex4(2900 / 4), "2855": "00" + hex4(2980 / 4), "2856": "00" + hex4(2890 / 4), "2857": "00" + hex4(2910 / 4),
+        "2847": hex4(3), "2848": hex4(4), "2849": hex4(2), "284A": hex4(5), "2001": hex4((st.ect + 273) / 0.1), "2449": hex4(st.o2 * 1000), "2807": hex2(st.adv * 2.666 + 63) };
+      const did = c.slice(2);
+      return [["7E8", D[did] != null ? "62" + did + D[did] : "7F2231"]];
+    }
+    if (c.startsWith("AT")) return ({ ATDPN: "A6", ATDP: "AUTO, ISO 15765-4 (CAN 11/500)", ATRV: (13.8 + Math.random() * 0.2).toFixed(1) + "V" })[c] || "OK";
+    const st = SIM.state((performance.now() - this.t0) / 1000);
+    const E = h => ["7E8", h], T = h => ["7E9", h];
+    const tcuSup = new Set([0x01, 0x05, 0x0C, 0x0D]);
+    if (c === "03") return [E("4300"), T("4300")];
+    if (c === "07") return [E(this.pending ? "47010302" : "4700"), T("4700")];
+    if (c === "0A") return [E("4A00"), T("4A00")];
+    if (c === "04") { this.pending = false; return [E("44"), T("44")]; }
+    if (c === "0101") return [E("41010007650" + (this.pending ? "0" : "0")), T("4101000000" + "00")];
+    if (c === "0902") return [E("490201" + Array.from("SIMULADO000000000").map(ch => ch.charCodeAt(0).toString(16).toUpperCase()).join(""))];
+    if (c.startsWith("06")) {
+      const mid = parseInt(c.slice(2, 4), 16);
+      if (mid % 0x20 === 0) {
+        const s = new Set(mid < 0xA0 ? [mid + 0x20] : [0xA1, 0xA2, 0xA3, 0xA4, 0xA5]);
+        if (mid === 0) s.add(0x01);
+        return [E("46" + hex2(mid) + this.mask(mid, s))];
+      }
+      if (mid >= 0xA1 && mid <= 0xA5) {
+        const ew = mid === 0xA3 ? 45 : mid === 0xA1 ? 47 : 0, cur = mid === 0xA3 ? 118 : mid === 0xA1 ? 121 : 0;
+        return [E("46" + hex2(mid) + "0B24" + hex4(ew) + "0000FFFF" + hex2(mid) + "0C24" + hex4(cur) + "0000FFFF")];
+      }
+      return [];
+    }
+    if (c.startsWith("01")) {
+      const pids = bytesOf(c.slice(2));
+      if (pids.length === 1 && pids[0] % 0x20 === 0) {
+        const b = pids[0], out = [];
+        if (b === 0) out.push(T("4100" + this.mask(0, tcuSup)));   // o cambio responde primeiro de proposito
+        if (b === 0 || SIM.sup.has(b)) out.push(E("41" + hex2(b) + this.mask(b, SIM.sup)));
+        return out;
+      }
+      const info = { 0x1C: "09", 0x21: "0000", 0x30: "05", 0x31: "0040", 0x4D: "0000", 0x4E: "0050" };
+      let eo = "41", to = "41";
+      for (const p of pids) {
+        const v = info[p] ?? (SIM.sup.has(p) ? SIM.pidHex(p, st) : null);
+        if (v != null) eo += hex2(p) + v;
+        if (tcuSup.has(p)) to += hex2(p) + (p === 0x0C ? hex4(st.rpm * 4 + 40) : SIM.pidHex(p, st));
+      }
+      const out = [];
+      if (eo.length > 2) out.push(E(eo));
+      if (to.length > 2) out.push(T(to));
+      return out;
+    }
+    return "?";
+  }
+}
+
+// ------------------------------------------------------------------ ELM327
+function parseFrames(lines) {
+  const out = []; let buf = null, len = null;
+  const flush = () => { if (buf) out.push(len ? buf.slice(0, len * 2) : buf); buf = null; len = null; };
+  for (let l of lines) {
+    l = l.replace(/\s/g, "").toUpperCase();
+    const m = l.match(/^([0-9A-F]):([0-9A-F]+)$/);
+    if (m) { if (m[1] === "0" && buf) flush(); buf = (buf || "") + m[2]; continue; }
+    if (/^[0-9A-F]{3}$/.test(l)) { flush(); buf = ""; len = parseInt(l, 16); continue; }
+    if (/^[0-9A-F]+$/.test(l) && l.length % 2 === 0) { flush(); out.push(l); }
+  }
+  flush();
+  return out;
+}
+// CAN com cabecalhos ligados (ATH1): separa as respostas de cada modulo (motor, cambio...) e remonta mensagens ISO-TP.
+function parseIsoTp(lines, hlen) {
+  const out = [], msgs = {}, order = [];
+  const hx = a => a.map(hex2).join("");
+  for (let l of lines) {
+    l = l.replace(/\s/g, "").toUpperCase();
+    if (!/^[0-9A-F]+$/.test(l) || l.length < hlen + 2) continue;
+    const id = l.slice(0, hlen), b = bytesOf(l.slice(hlen));
+    if (!b.length) continue;
+    const t = b[0] >> 4;
+    if (t === 0) out.push({ id, hex: hx(b.slice(1, 1 + (b[0] & 15))) });
+    else if (t === 1) { msgs[id] = { n: ((b[0] & 15) << 8) | b[1], d: b.slice(2) }; order.push(id); }
+    else if (t === 2 && msgs[id]) msgs[id].d.push(...b.slice(1));
+  }
+  for (const id of order) if (msgs[id]) { out.push({ id, hex: hx(msgs[id].d.slice(0, msgs[id].n)) }); delete msgs[id]; }
+  return out;
+}
+function decodeDtc(a, b) { return "PCBU"[(a >> 6) & 3] + ((a >> 4) & 3) + (a & 15).toString(16).toUpperCase() + hex2(b); }
+// IDs do Sandero/Logan II (plataforma X52, base DDT4ALL): injecao 7E0->7E8, cambio robotizado Easy'R 7E1->7E9
+const MODULE_NAMES = { "7E8": "Motor", "7E9": "Câmbio Easy'R", "18DAF110": "Motor", "18DAF118": "Câmbio Easy'R" };
+const moduleName = id => id ? (MODULE_NAMES[id] || "Módulo " + id) : "Motor";
+
+class ELM {
+  constructor(t, log) {
+    this.t = t; this.log = log; this.buf = ""; this.wait = null; this.q = Promise.resolve(); this.closed = false; this.isCAN = true; this.multi = false;
+    this.hdr = false; this.hlen = 0; this.ecu = null; this.modules = []; this.dirty = false;
+    t.onData = s => { this.buf += s; if (this.wait && this.buf.includes(">")) { const w = this.wait; this.wait = null; w(); } };
+    t.onClose = () => { this.closed = true; if (this.wait) { const w = this.wait; this.wait = null; w(); } onLost(); };
+  }
+  cmd(c, timeout = 5000) { const p = this.q.then(() => this._cmd(c, timeout)); this.q = p.catch(() => {}); return p; }
+  _waitPrompt(ms) {
+    return new Promise(res => {
+      if (this.buf.includes(">")) return res(true);
+      this.wait = () => res(true);
+      const w = this.wait;
+      setTimeout(() => { if (this.wait === w) { this.wait = null; res(false); } }, ms);
+    });
+  }
+  async _cmd(c, timeout) {
+    if (this.closed) throw new Error("desconectado");
+    // um comando anterior estourou o tempo: a resposta dele pode chegar agora. Espera e descarta, senao tudo sai deslocado.
+    if (this.dirty) { await this._waitPrompt(2500); this.dirty = false; }
+    this.buf = "";
+    await this.t.write(c + "\r");
+    const ok = await this._waitPrompt(timeout);
+    if (!ok) this.dirty = true;
+    if (this.closed) throw new Error("desconectado");
+    const raw = this.buf; this.buf = "";
+    const lines = raw.replace(/\x00/g, "").replace(/>/g, "").split(/[\r\n]+/).map(s => s.trim())
+      .filter(l => l && l.replace(/\s/g, "") !== c.replace(/\s/g, "") && !l.startsWith("SEARCHING") && !l.startsWith("BUS INIT"));
+    this.log(c, lines);
+    return lines;
+  }
+  async init() {
+    await this.cmd("ATZ", 4000);
+    await sleep(300);
+    this.version = (await this.cmd("ATI", 2500)).join(" ") || "?";
+    for (const c of ["ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"]) await this.cmd(c, 2500);
+    let r = await this.cmd("0100", 15000);
+    if (!r.join("").replace(/\s/g, "").includes("4100")) {
+      // ainda procurando o protocolo? espera terminar (senao o proximo comando so interrompe a busca)
+      if (this.dirty) { await this._waitPrompt(12000); this.dirty = false; this.buf = ""; }
+      // o Sandero 2015 usa CAN 11 bits 500 kbps: alguns clones nao acham sozinhos, entao forca o protocolo 6
+      await this.cmd("ATSP6", 2500);
+      r = await this.cmd("0100", 8000);
+    }
+    if (!r.join("").replace(/\s/g, "").includes("4100"))
+      throw new Error("O ELM327 respondeu, mas o carro não (" + (r.join(" | ") || "sem resposta") + "). Ligue a ignição e confira o encaixe no conector do porta-luvas.");
+    const dp = (await this.cmd("ATDPN")).join("").toUpperCase().replace(/^A/, "");
+    this.isCAN = "6789ABC".includes(dp[0] || "x");
+    this.protocol = (await this.cmd("ATDP")).join(" ") || "?";
+    if (this.isCAN) {
+      // liga os cabecalhos para saber quem responde: o motor (7E8) e o cambio Easy'R podem responder juntos
+      this.hlen = "79".includes(dp[0]) ? 8 : 3;
+      await this.cmd("ATH1", 2500); this.hdr = true;
+      // pergunta ate 3 vezes quem responde, para nao escolher o cambio por acaso como fonte dos dados do motor
+      const ids = new Set();
+      for (let i = 0; i < 3; i++) {
+        const fr = (await this.frames("0100", 6000)) || [];
+        fr.filter(f => f.hex.startsWith("4100")).forEach(f => ids.add(f.id));
+        if ([...ids].some(id => MODULE_NAMES[id] === "Motor")) break;
+      }
+      this.modules = [...ids];
+      this.ecu = this.modules.find(id => MODULE_NAMES[id] === "Motor") || this.modules.find(id => !(MODULE_NAMES[id] || "").startsWith("Câmbio")) || null;
+      if (!this.ecu) { await this.cmd("ATH0", 2500); this.hdr = false; this.modules = []; }
+      const t = await this.readMulti([0x0C, 0x0D, 0x05]);
+      this.multi = [0x0C, 0x0D, 0x05].every(p => p in t);
+    }
+  }
+  isErr(lines) { const j = lines.join("").replace(/\s/g, "").toUpperCase(); return !lines.length || j === "?" || ELM_ERR.some(e => j.includes(e)); }
+  parse(lines) { return this.hdr ? parseIsoTp(lines, this.hlen) : parseFrames(lines).map(hex => ({ id: null, hex })); }
+  fromEcu(fr) { return (fr || []).filter(f => !this.ecu || f.id === this.ecu || f.id == null); }
+  async query(req, timeout = 4000) {
+    const fr = await this.frames(req, timeout);
+    const pre = hex2(parseInt(req.slice(0, 2), 16) + 0x40) + req.slice(2, 4).toUpperCase();
+    for (const f of this.fromEcu(fr)) if (f.hex.startsWith(pre)) return bytesOf(f.hex.slice(pre.length));
+    return null;
+  }
+  async frames(req, timeout = 8000) {
+    const lines = await this.cmd(req, timeout);
+    const j = lines.join("").replace(/\s/g, "").toUpperCase();
+    if (j.includes("NODATA")) return [];
+    if (this.isErr(lines)) return null;
+    return this.parse(lines);
+  }
+  async pid(p) {
+    const d = await this.query("01" + hex2(p), 3000), def = PIDS[p];
+    if (!d || d.length < def.b) return null;
+    try { return def.f(d); } catch { return null; }
+  }
+  async readMulti(pids) {
+    const res = {};
+    for (let i = 0; i < pids.length; i += 6) {
+      const chunk = pids.slice(i, i + 6);
+      const fr = await this.frames("01" + chunk.map(hex2).join(""), 4000);
+      if (!fr) continue;
+      for (const { hex: f } of this.fromEcu(fr)) {
+        if (!f.startsWith("41")) continue;
+        const b = bytesOf(f.slice(2)); let j = 0;
+        while (j < b.length) {
+          const def = PIDS[b[j]]; if (!def || !chunk.includes(b[j])) break;
+          const d = b.slice(j + 1, j + 1 + def.b); if (d.length < def.b) break;
+          if (!(b[j] in res)) res[b[j]] = def.f(d);
+          j += 1 + def.b;
+        }
+      }
+    }
+    return res;
+  }
+  async readMany(pids) {
+    if (this.multi) return this.readMulti(pids);
+    const res = {};
+    for (const p of pids) { const v = await this.pid(p); if (v != null) res[p] = v; }
+    return res;
+  }
+  async supported() {
+    const sup = new Set();
+    for (const base of [0, 0x20, 0x40, 0x60]) {
+      if (base && !sup.has(base)) break;
+      const d = await this.query("01" + hex2(base), 6000);
+      if (!d || d.length < 4) break;
+      const m = ((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) >>> 0;
+      for (let i = 0; i < 32; i++) if (m & (1 << (31 - i)) >>> 0) sup.add(base + i + 1);
+    }
+    return sup;
+  }
+  // devolve [{code, id}] de TODOS os modulos (motor e cambio), ou null se nao houver resposta valida
+  async dtcs(mode) {
+    const fr = await this.frames(mode);
+    if (fr == null) return null;
+    const resp = hex2(parseInt(mode, 16) + 0x40), out = [];
+    // so recusas (7F ..), nenhuma resposta valida: nao da para dizer "nenhum codigo"
+    if (fr.length && !fr.some(f => f.hex.startsWith(resp))) return null;
+    for (const f of fr) {
+      if (!f.hex.startsWith(resp)) continue;
+      let d = bytesOf(f.hex.slice(2));
+      if (this.isCAN && d.length) d = d.slice(1, 1 + d[0] * 2);
+      for (let i = 0; i + 1 < d.length; i += 2) {
+        if (!d[i] && !d[i + 1]) continue;
+        const c = decodeDtc(d[i], d[i + 1]);
+        if (!out.some(x => x.code === c && x.id === f.id)) out.push({ code: c, id: f.id });
+      }
+    }
+    return out;
+  }
+  async vin() {
+    const fr = await this.frames("0902");
+    if (!fr || !fr.length) return null;
+    let s = "";
+    for (const { hex: f } of this.fromEcu(fr)) if (f.startsWith("4902")) for (const c of bytesOf(f.slice(6))) if (c > 32 && c < 127) s += String.fromCharCode(c);
+    return s ? s.slice(-17) : null;
+  }
+  // leitura de fabrica Renault: so funciona em CAN com cabecalhos; manda para a injecao (7E0) e volta ao endereco geral (7DF)
+  async renaultRead(list) {
+    if (!this.isCAN) return { error: "Só funciona com o carro em rede CAN." };
+    if (!this.hdr || this.hlen !== 3) return { error: "O adaptador não mostrou de qual módulo vem cada resposta (cabeçalhos CAN). Sem isso a leitura de fábrica não é segura." };
+    const res = {}; let session = false, opens = 0, lastKeep = 0, okCount = 0;
+    await this.cmd("ATSH7E0", 2500);
+    try {
+      for (const it of list) {
+        // sessao aberta: manda "estou aqui" (3E 01) a cada 2 s para ela nao expirar no meio
+        if (session && Date.now() - lastKeep > 2000) { await this.frames("3E01", 2000); lastKeep = Date.now(); }
+        let tries = 0, f = null;
+        while (tries++ < 4) {
+          const fr = this.fromEcu(await this.frames("22" + it.did, 3000));
+          f = fr.find(x => x.hex.startsWith("62" + it.did));
+          if (f) break;
+          const n = fr.find(x => x.hex.startsWith("7F22")), neg = n ? n.hex.slice(4, 6) : null;
+          if (neg === "78") { await sleep(300); continue; }   // "aguarde": a injecao ainda esta preparando a resposta
+          // fora da sessao certa: abre a sessao de diagnostico da Renault (10 C0) e tenta de novo
+          if (["7F", "22", "33", "7E"].includes(neg) && opens < 3) { opens++; session = true; await this.frames("10C0", 3000); lastKeep = Date.now(); continue; }
+          break;
+        }
+        if (f) { try { res[it.k] = it.f(bytesOf(f.hex.slice(6))); okCount++; } catch { res[it.k] = null; } }
+        else res[it.k] = null;
+      }
+    } finally {
+      if (session) { try { await this.frames("1081", 3000); } catch {} }
+      try { await this.cmd("ATSH7DF", 2500); } catch {}
+    }
+    return { values: res, okCount, session };
+  }
+  async voltage() { const r = (await this.cmd("ATRV", 2500)).join(""); const m = r.match(/(\d+[.,]?\d*)/); return m ? parseFloat(m[1].replace(",", ".")) : null; }
+  async mode06Supported() {
+    const sup = new Set();
+    for (let base = 0; base <= 0xE0; base += 0x20) {
+      if (base && !sup.has(base)) break;
+      const fr = await this.frames("06" + hex2(base), 5000);
+      const f = this.fromEcu(fr).map(x => x.hex).find(x => x.startsWith("46" + hex2(base)));
+      if (!f) break;
+      const d = bytesOf(f.slice(4, 12)); if (d.length < 4) break;
+      const m = ((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) >>> 0;
+      for (let i = 0; i < 32; i++) if (m & (1 << (31 - i)) >>> 0) sup.add(base + i + 1);
+    }
+    return sup;
+  }
+  async mode06(mid) {
+    const fr = await this.frames("06" + hex2(mid), 5000), recs = [];
+    for (const { hex: f } of this.fromEcu(fr)) {
+      if (!f.startsWith("46")) continue;
+      const b = bytesOf(f.slice(2));
+      for (let i = 0; i + 9 <= b.length; i += 9) if (b[i] === mid) recs.push({ tid: b[i + 1], uas: b[i + 2], v: b[i + 3] * 256 + b[i + 4], min: b[i + 5] * 256 + b[i + 6], max: b[i + 7] * 256 + b[i + 8] });
+    }
+    return recs;
+  }
+}
+
+// ------------------------------------------------------------------ analise
+function metrics(S, durS) {
+  const run = S.filter(a => (a.rpm || 0) > 400);
+  const temps = run.map(a => a.temp_motor);
+  const hotS = run.filter(a => isNum(a.temp_motor) && a.temp_motor >= 75);
+  const hot = hotS.length >= 5;
+  const base = hot ? hotS : run;
+  const closed = base.filter(a => a.status_comb == null || a.status_comb === 2 || a.status_comb === 16);
+  const tot = a => (isNum(a.stft) || isNum(a.ltft)) ? (a.stft || 0) + (a.ltft || 0) : null;
+  // parado: velocidade zero; sem leitura de velocidade, usa borboleta fechada como pista
+  const stopped = a => isNum(a.vel) ? a.vel === 0 : (isNum(a.borboleta) ? a.borboleta < 4 : true);
+  const idle = closed.filter(a => stopped(a) && (a.rpm || 0) < 1200);
+  const drive = closed.filter(a => (a.vel || 0) > 30 || (a.rpm || 0) > 1800);
+  const idleHot = hotS.filter(a => stopped(a) && a.rpm > 500 && a.rpm < 1200);
+  const o2 = closed.map(a => a.o2_b1s1).filter(isNum);
+  const st = hotS.map(a => a.status_comb).filter(isNum);
+  const volt = run.map(a => isNum(a.bateria) ? a.bateria : a.tensao_ecu);
+  return {
+    n: S.length, nRun: run.length, durS, hot, tmax: mx(temps),
+    stft: avg(closed.map(a => a.stft)), ltft: avg(closed.map(a => a.ltft)), trim: avg(closed.map(tot)),
+    trimIdle: idle.length >= 5 ? avg(idle.map(tot)) : null, trimDrive: drive.length >= 5 ? avg(drive.map(tot)) : null,
+    openHot: st.length ? st.filter(s => s === 1 || s === 8).length / st.length : null, faultLoop: st.includes(16),
+    o2n: o2.length, o2min: mn(o2), o2max: mx(o2), o2rich: o2.length ? o2.filter(v => v > 0.45).length / o2.length : null,
+    o2Std: pstd(o2), o2bn: closed.filter(a => isNum(a.o2_b1s2)).length, o2bStd: pstd(closed.map(a => a.o2_b1s2)),
+    idleN: idleHot.length, idleRpm: avg(idleHot.map(a => a.rpm)), idleStd: idleHot.length >= 8 ? pstd(idleHot.map(a => a.rpm)) : null,
+    mapIdle: avg(idleHot.map(a => a.map)), advIdle: avg(idleHot.map(a => a.avanco)), volt: avg(volt), ethanol: avg(run.map(a => a.etanol)),
+  };
+}
+
+function analyze(S, durS, extra = {}) {
+  const m = metrics(S, durS), F = [];
+  const add = (lvl, title, text) => F.push({ lvl, title, text });
+  const dtcAll = [...(extra.dtc?.stored || []), ...(extra.dtc?.pending || []), ...(extra.dtc?.perm || [])];
+
+  // codigos
+  const modOf = c => (extra.dtc?.mod || []).find(x => x.code === c);
+  for (const c of new Set(dtcAll)) {
+    const pend = (extra.dtc?.pending || []).includes(c) && !(extra.dtc?.stored || []).includes(c);
+    const mo = modOf(c), gear = mo && MODULE_NAMES[mo.id] && MODULE_NAMES[mo.id].startsWith("Câmbio");
+    add(/^P030/.test(c) || /^P017[12]/.test(c) ? "PROBLEMA" : "ATENCAO", `Código ${c}${pend ? " (pendente)" : ""}${gear ? " no câmbio Easy'R" : ""}`,
+      (DTC_DESC[c] || "Consulte a descrição deste código.") + (gear ? " Falha no câmbio robotizado pode significar embreagem patinando ou trocas erradas, o que também aumenta o consumo." : ""));
+  }
+  // modo 06
+  if (extra.misfire && extra.misfire.cyl) {
+    const hits = extra.misfire.cyl.map((v, i) => ({ v, i })).filter(x => (x.v || 0) > 0);
+    const partner = n => ({ 1: 4, 4: 1, 2: 3, 3: 2 })[n];
+    const c1 = hits[0] ? hits[0].i + 1 : 0;
+    if (hits.length) add("PROBLEMA", "Falha de ignição contada pela injeção", hits.map(h => `cilindro ${h.i + 1}: ${h.v}`).join(", ") +
+      `. Comece pela vela e pelo cabo ${hits.length === 1 ? "desse cilindro" : "desses cilindros"} (o cilindro 1 fica do lado do câmbio). Na bobina, o cabo do cilindro ${c1} tem que sair do mesmo lado que o do cilindro ${partner(c1)}. Rodar com falha superaquece o catalisador.`);
+    else if (extra.misfire.cyl.some(isNum)) add("OK", "Contadores de falha de ignição zerados", "A injeção não contou falhas por cilindro.");
+  }
+  // contadores de fabrica Renault (V42)
+  const rv = extra.renault?.values;
+  if (rv) {
+    const mis = [1, 2, 3, 4].map(i => rv["mis" + i]);
+    if (mis.some(isNum)) {
+      const tot = mis.reduce((s, x) => s + (x || 0), 0), top = mis.indexOf(Math.max(...mis.map(x => x || 0)));
+      const nz = mis.filter(x => (x || 0) > 0).length, allRead = mis.every(isNum);
+      if (!tot) add("OK", "Injeção Renault: nenhuma falha por cilindro", allRead ? "Os contadores de falha de ignição dos 4 cilindros estão zerados." : "Os contadores que responderam estão zerados.");
+      else if (nz === 1 && mis[top] < 10) add("ATENCAO", `Poucas falhas no cilindro ${top + 1}`, `${mis[top]} falha(s) contada(s) só nesse cilindro. Leia de novo depois de rodar: se o número subir, o problema está nele.`);
+      else if (mis[top] >= 10 && mis[top] / tot >= 0.6) add("PROBLEMA", `Falhas concentradas no cilindro ${top + 1}`,
+        `Contadores da injeção: ${mis.map((x, i) => `cil. ${i + 1} = ${isNum(x) ? x : "--"}`).join(", ")}. Falha concentrada em um cilindro aponta para a vela, o cabo ou o bico dele. O cilindro 1 fica do lado do câmbio; o cabo do ${top + 1} sai do mesmo lado da bobina que o do ${({ 1: 4, 2: 3, 3: 2, 4: 1 })[top + 1]}.`);
+      else add("ATENCAO", "Injeção Renault registrou falhas de ignição", `Contadores: ${mis.map((x, i) => `cil. ${i + 1} = ${isNum(x) ? x : "--"}`).join(", ")}. Falhas espalhadas por vários cilindros apontam para algo comum a todos: bobina, combustível ou velas erradas.`);
+    }
+    if (isNum(rv.etanol)) add("INFO", "Etanol que a injeção acha que tem no tanque", `${fmt1(rv.etanol, 0)}%. Compare com o que você abasteceu: se estiver muito diferente, a injeção está calculando a mistura com base errada.`);
+  }
+  // teste de marcha lenta (vale mesmo sem leitura ao vivo)
+  const q = extra.quick;
+  if (q && isNum(q.rpmStd)) {
+    if (q.irregular) add("PROBLEMA", "Teste de lenta: irregular", `Variação de ±${fmt1(q.rpmStd, 0)} rpm e ${q.drops} quedas bruscas em ${fmt1(q.dur, 0)} s.`);
+    else add("OK", "Teste de lenta: estável", `Variação de ±${fmt1(q.rpmStd, 0)} rpm, ${q.drops} quedas em ${fmt1(q.dur, 0)} s.`);
+    if (q.o2verdict) add(q.o2verdict[0], "Teste de lenta: sonda", q.o2verdict[1]);
+  }
+  if (m.nRun < 5) {
+    if (!S.length && !F.length) return { m, F: [{ lvl: "INFO", title: "Sem leituras ainda", text: "Faça uma leitura ao vivo com o motor ligado ou importe um CSV." }] };
+    if (m.nRun === 0) add("INFO", "Falta a leitura ao vivo", "Para analisar mistura, sonda e temperatura, faça também a leitura ao vivo com o motor ligado por alguns minutos.");
+    else add("INFO", "Poucas leituras com motor ligado", `Só ${m.nRun} leituras com o motor funcionando. Deixe a leitura ao vivo rodando alguns minutos.`);
+    return { m, F };
+  }
+  // temperatura
+  if (isNum(m.tmax)) {
+    if (m.tmax < 75 && durS > 600) add("PROBLEMA", "Motor não esquentou", `Máxima de ${fmt1(m.tmax, 0)} °C em ${fmt1(durS / 60, 0)} min. Termostato travado aberto ou sensor de temperatura ruim: a injeção trabalha como motor frio e gasta muito mais.`);
+    else if (m.tmax < 75) add("INFO", "Motor ainda frio", `Chegou a ${fmt1(m.tmax, 0)} °C. A análise de mistura vale com o motor acima de 85 °C (depois que a ventoinha liga).`);
+    else if (m.tmax < 82) add("ATENCAO", "Temperatura baixa", `Máxima de ${fmt1(m.tmax, 0)} °C. O normal é 88 a 100 °C. Termostato abrindo cedo aumenta o consumo.`);
+    else add("OK", "Temperatura do motor normal", `Chegou a ${fmt1(m.tmax, 0)} °C.`);
+  }
+  if (isNum(m.openHot) && m.openHot > 0.3) add("PROBLEMA", "Injeção ignorando a sonda", `Com motor quente ficou em malha aberta ${fmt1(m.openHot * 100, 0)}% do tempo. Sonda lambda ou aquecedor dela com defeito: a injeção passa a jogar combustível "no chute", em geral a mais.`);
+  if (m.faultLoop) add("PROBLEMA", "Malha fechada com falha na sonda", "A própria injeção informa defeito na sonda lambda.");
+  // correcoes
+  if (isNum(m.trim)) {
+    const txt = `Média ${sgn(m.trim)}% (curta ${sgn(m.stft)}%, longa ${sgn(m.ltft)}%)${m.hot ? "" : ", motor ainda frio"}.`;
+    if (m.trim > 20) add("PROBLEMA", "Injeção colocando muito combustível a mais", txt + " A sonda lê mistura pobre o tempo todo. Logo depois de trocar velas e cabos, a causa mais provável é falha de ignição: o oxigênio que não queimou engana a sonda e a injeção enriquece. Confira os cabos nos pares da bobina (1 e 4 de um lado, 2 e 3 do outro), o encaixe e o modelo e a folga das velas. Outras causas: entrada falsa de ar, pressão de combustível baixa, bico entupido.");
+    else if (m.trim > 10) add("ATENCAO", "Mistura tendendo a pobre", txt + " A injeção está compensando com mais combustível. Suspeite de falha de ignição leve ou entrada falsa de ar.");
+    else if (m.trim < -20) add("PROBLEMA", "Injeção tirando muito combustível", txt + " Mistura rica: bico vazando, pressão de combustível alta, canister ou sensor de temperatura.");
+    else if (m.trim < -10) add("ATENCAO", "Mistura tendendo a rica", txt);
+    else add("OK", "Correção de combustível normal", txt + " Dentro de ±10%.");
+    if (isNum(m.trimIdle) && isNum(m.trimDrive)) {
+      add("INFO", "Correção parado x andando", `Marcha lenta ${sgn(m.trimIdle)}%, andando/acelerado ${sgn(m.trimDrive)}%.`);
+      if (m.trimIdle - m.trimDrive > 10) add("ATENCAO", "Pobre só na marcha lenta", "Melhora quando acelera: típico de entrada falsa de ar (mangueira de vácuo, junta do coletor, servo-freio).");
+      else if (m.trimDrive - m.trimIdle > 10) add("ATENCAO", "Pobre principalmente acelerando", "Típico de falta de combustível (bomba fraca, filtro, bico entupido) ou falha de ignição com carga.");
+    }
+  }
+  // sonda
+  if (m.o2n >= 10) {
+    const txt = `Entre ${fmt1(m.o2min, 2)} e ${fmt1(m.o2max, 2)} V, ${fmt1(m.o2rich * 100, 0)}% do tempo acima de 0,45 V.`;
+    if (m.o2max < 0.6) add("PROBLEMA", "Sonda nunca indica mistura rica", txt + " Ou a mistura está pobre de verdade (falha de ignição, entrada de ar), ou a sonda morreu.");
+    else if (m.o2min > 0.3) add("PROBLEMA", "Sonda nunca indica mistura pobre", txt + " Mistura rica constante ou sonda contaminada.");
+    else if (m.o2rich < 0.25 || m.o2rich > 0.75) add("ATENCAO", "Sonda oscila, mas desequilibrada", txt + " O ideal é perto de 50%.");
+    else add("OK", "Sonda oscilando normalmente", txt);
+    // catalisador: a sonda de tras deve ficar quase parada enquanto a da frente oscila
+    if (m.o2bn >= 10 && m.o2max - m.o2min > 0.5) {
+      const ratio = m.o2bStd / m.o2Std;
+      if (ratio > 0.7) add("ATENCAO", "Sonda de trás copiando a da frente", `A sonda depois do catalisador oscila quase tanto quanto a da frente (${fmt1(ratio * 100, 0)}%). Catalisador fraco, talvez já prejudicado por falha de ignição.`);
+      else add("OK", "Catalisador segurando a oscilação", "A sonda de trás fica bem mais estável que a da frente.");
+    }
+  }
+  // lenta
+  if (isNum(m.idleStd)) {
+    const txt = `Média ${fmt1(m.idleRpm, 0)} rpm, variação de ±${fmt1(m.idleStd, 0)} rpm.`;
+    if (m.idleStd > 60) add("PROBLEMA", "Marcha lenta irregular", txt + " Forte indício de falha de ignição. Faça o teste de marcha lenta para confirmar.");
+    else if (m.idleStd > 35) add("ATENCAO", "Marcha lenta um pouco irregular", txt);
+    else add("OK", "Marcha lenta estável", txt);
+    if (isNum(m.idleRpm) && m.idleRpm > 850) add("ATENCAO", "Marcha lenta alta", `${fmt1(m.idleRpm, 0)} rpm com motor quente; o manual dá 750 ± 50 rpm. Ar-condicionado ligado sobe a lenta. Se estava desligado: entrada falsa de ar ou corpo de borboleta sujo.`);
+    if (isNum(m.mapIdle)) {
+      if (m.mapIdle > 45) add("ATENCAO", "Vácuo fraco na marcha lenta", `MAP de ${fmt1(m.mapIdle, 0)} kPa (normal 28 a 40). Entrada falsa de ar, queima ruim ou ponto/correia.`);
+      else add("OK", "Vácuo normal na marcha lenta", `MAP de ${fmt1(m.mapIdle, 0)} kPa.`);
+    }
+    if (isNum(m.advIdle) && m.advIdle < 1.5) add("ATENCAO", "Avanço de ignição muito baixo", `${fmt1(m.advIdle)}° na lenta; o manual dá 4,75° ± 3°. A injeção pode estar atrasando por detonação (combustível ruim, vela de grau térmico errado).`);
+  }
+  // tensao / etanol
+  if (isNum(m.volt)) {
+    if (m.volt < 13) add("ATENCAO", "Tensão baixa", `${fmt1(m.volt)} V com motor ligado (normal 13,5 a 14,5). Alternador ou bateria.`);
+    else if (m.volt > 15) add("ATENCAO", "Tensão alta", `${fmt1(m.volt)} V: regulador do alternador.`);
+    else add("OK", "Carga da bateria normal", `${fmt1(m.volt)} V com motor ligado.`);
+  }
+  if (isNum(m.ethanol)) add("INFO", "Etanol no tanque", `A injeção estima ${fmt1(m.ethanol, 0)}% de etanol. Com etanol o consumo é uns 30% maior; compare sempre com o mesmo combustível.`);
+  return { m, F };
+}
+
+function suspects(m, extra = {}) {
+  const dtc = [...(extra.dtc?.stored || []), ...(extra.dtc?.pending || [])];
+  const has = re => dtc.some(c => re.test(c));
+  const mis = extra.misfire?.cyl?.some(v => (v || 0) > 0) || [1, 2, 3, 4].some(i => (extra.renault?.values?.["mis" + i] || 0) > 0);
+  const q = extra.quick;
+  const L = [
+    { name: "Falha de ignição (cabo, vela, bobina)", ev: [
+      [has(/^P030/), 3, "código de falha de ignição"], [mis, 3, "contador da injeção registrou falhas"],
+      [isNum(m.idleStd) && m.idleStd > 60, 2, "marcha lenta irregular"], [isNum(m.idleStd) && m.idleStd > 35 && m.idleStd <= 60, 1, "marcha lenta um pouco irregular"],
+      [q?.irregular, 2, "teste de lenta irregular"], [isNum(m.trim) && m.trim > 15, 1, "injeção compensando mistura pobre"],
+      [isNum(m.o2max) && m.o2max < 0.6, 1, "sonda nunca indica rica"]] },
+    { name: "Entrada falsa de ar", ev: [
+      [has(/^P0171/), 2, "código de mistura pobre"], [isNum(m.trimIdle) && isNum(m.trimDrive) && m.trimIdle - m.trimDrive > 10, 2, "pobre só na marcha lenta"],
+      [isNum(m.trim) && m.trim > 10, 1, "correção positiva"], [isNum(m.mapIdle) && m.mapIdle > 45, 1, "vácuo fraco"]] },
+    { name: "Falta de combustível (bomba, filtro, bico)", ev: [
+      [has(/^P0171/), 1, "código de mistura pobre"], [isNum(m.trimIdle) && isNum(m.trimDrive) && m.trimDrive - m.trimIdle > 10, 2, "pobre principalmente acelerando"],
+      [isNum(m.trim) && m.trim > 10, 1, "correção positiva"], [has(/^P02[0-7]/), 2, "código de bico injetor"]] },
+    { name: "Mistura rica (bico vazando, pressão alta)", ev: [
+      [has(/^P0172/), 2, "código de mistura rica"], [isNum(m.trim) && m.trim < -10, 2, "injeção tirando combustível"],
+      [isNum(m.trim) && m.trim < -20, 1, "correção muito negativa"], [isNum(m.o2min) && m.o2min > 0.3 && m.o2n >= 10, 2, "sonda sempre rica"]] },
+    { name: "Termostato ou sensor de temperatura", ev: [
+      [has(/^P012[58]|^P011[5-8]/), 3, "código de temperatura"], [isNum(m.tmax) && m.tmax < 75 && m.durS > 600, 3, "motor não esquentou"],
+      [isNum(m.tmax) && m.tmax >= 75 && m.tmax < 82, 2, "temperatura abaixo do normal"]] },
+    { name: "Câmbio Easy'R (embreagem, trocas)", ev: [
+      [(extra.dtc?.mod || []).some(x => MODULE_NAMES[x.id] && MODULE_NAMES[x.id].startsWith("Câmbio")), 3, "código gravado no módulo do câmbio"], [has(/^P07/), 2, "código de câmbio"]] },
+    { name: "Sonda lambda", ev: [
+      [has(/^P01[34]/), 3, "código da sonda"], [isNum(m.openHot) && m.openHot > 0.3, 3, "malha aberta com motor quente"],
+      [m.faultLoop, 2, "injeção acusa falha na sonda"], [q?.o2slow, 2, "sonda lenta no teste"]] },
+  ];
+  return L.map(s => { const e = s.ev.filter(x => x[0]); return { name: s.name, score: e.reduce((a, x) => a + x[1], 0), why: e.map(x => x[2]) }; })
+    .filter(s => s.score > 0).sort((a, b) => b.score - a.score);
+}
+
+// ------------------------------------------------------------------ estado e interface
+let elm = null, mode = null, sup = new Set();
+const sess = { samples: [], t0: 0, dtc: null, misfire: null, quick: null, source: null, label: "" };
+const live = { running: false, wake: null, fails: 0, token: 0, testing: false };
+let current = null; // resultado exibido
+
+const logLines = [];
+function log(c, lines) {
+  logLines.push(`${nowHMS()}  > ${c}\n           ${lines.join(" | ") || "(sem resposta)"}`);
+  if (logLines.length > 300) logLines.shift();
+  const el = $("#log"); el.textContent = logLines.slice(-120).join("\n"); el.scrollTop = el.scrollHeight;
+}
+function setStatus(kind, txt) { const s = $("#status"); s.className = "pill " + (kind || ""); $("#statusTxt").textContent = txt; }
+function showTab(name) {
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll("section.view").forEach(s => s.hidden = s.id !== "v-" + name);
+  if (name === "historico") renderHist();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+// ---- ambiente
+const inFrame = (() => { try { return window.top !== window.self; } catch { return true; } })();
+function allowed(feat) { try { const fp = document.permissionsPolicy || document.featurePolicy; return fp && fp.allowsFeature ? fp.allowsFeature(feat) : true; } catch { return true; } }
+const env = {
+  ble: !!navigator.bluetooth && allowed("bluetooth") && window.isSecureContext,
+  serial: !!navigator.serial && allowed("serial") && window.isSecureContext,
+  ios: /iPhone|iPad|iPod/i.test(navigator.userAgent), android: /Android/i.test(navigator.userAgent),
+};
+function renderEnv() {
+  const rows = [
+    ["Bluetooth LE", env.ble, env.ble ? "Disponível neste navegador." : (inFrame ? "Bloqueado dentro do Claude." : env.ios ? "O iPhone só tem isso no navegador Bluefy." : "Este navegador não tem. Use o Chrome.")],
+    ["Bluetooth clássico", env.serial, env.serial ? "Disponível (pareie o ELM antes)." : (inFrame ? "Bloqueado dentro do Claude." : env.ios ? "O iPhone não permite esse tipo de Bluetooth." : "Precisa do Chrome 138 ou mais novo.")],
+  ];
+  $("#capList").innerHTML = rows.map(([n, ok, t]) => `<div class="cap"><span class="lvl ${ok ? "OK" : "PROBLEMA"}">${ok ? "OK" : "Não"}</span><div><b>${n}</b><br><small>${esc(t)}</small></div></div>`).join("");
+  $("#btnBle").disabled = !env.ble; $("#btnSerial").disabled = !env.serial;
+  $("#envTag").textContent = inFrame ? "Aberto dentro do Claude" : env.android ? "Android" : env.ios ? "iPhone" : "Computador";
+  const box = $("#blockedBox");
+  if (!env.ble && !env.serial) {
+    box.hidden = false;
+    box.className = "notice info";
+    box.innerHTML = inFrame
+      ? `<b>Para ligar no carro, abra o app fora do Claude.</b><p>Aqui dentro o Bluetooth é bloqueado. Abra o endereço abaixo no Chrome do celular Android (ou no Bluefy, no iPhone). Aqui você ainda pode testar com o carro simulado e analisar um CSV.</p>` +
+        (STANDALONE_URL ? `<div class="copybox"><code id="saUrl">${esc(STANDALONE_URL)}</code><button class="btn" id="btnCopyUrl">Copiar</button><a class="btn" href="${esc(STANDALONE_URL)}" target="_blank" rel="noopener">Abrir</a></div>` : `<p><small>O endereço direto ainda não foi publicado.</small></p>`)
+      : `<b>Este navegador não acessa Bluetooth.</b><p>No Android, use o Chrome atualizado. No iPhone, abra este endereço no app Bluefy (ELM tipo BLE). Se nada funcionar, grave um registro no app Car Scanner e importe o CSV na aba Resultado.</p>`;
+    const cb = $("#btnCopyUrl");
+    if (cb) cb.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(STANDALONE_URL); toast("Endereço copiado"); }
+      catch { const r = document.createRange(); r.selectNodeContents($("#saUrl")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selecionado: copie manualmente"); }
+    });
+  }
+}
+
+// ---- conexao
+function msg(kind, html) { const b = $("#connMsg"); b.hidden = !html; b.className = "notice " + kind; b.innerHTML = html; }
+async function connect(kind) {
+  if (elm) await disconnect();
+  msg("", ""); setStatus("", "Conectando...");
+  ["#btnBle", "#btnSerial", "#btnSim"].forEach(s => $(s).disabled = true);
+  let t;
+  try {
+    t = kind === "ble" ? await BleTransport.open() : kind === "serial" ? await SerialTransport.open() : await SimTransport.open();
+    mode = kind;
+    elm = new ELM(t, log);
+    msg("info", "Conversando com o ELM327 e procurando o protocolo do carro (pode levar até 15 s)...");
+    await elm.init();
+    sup = await elm.supported();
+    const volt = await elm.voltage(), vin = await elm.vin();
+    $("#connInfo").hidden = false;
+    $("#connKv").innerHTML = [["Aparelho", t.name], ["Adaptador", elm.version], ["Protocolo", elm.protocol + (elm.multi ? " · leitura rápida" : "")],
+      ["Módulos", elm.modules.length ? elm.modules.map(id => moduleName(id) + " (" + id + ")").join(", ") : "não identificados"],
+      ["Bateria", volt ? fmt1(volt) + " V" : "?"], ["Chassi (VIN)", vin || "a injeção não informou"], ["Sensores disponíveis", String([...sup].filter(p => PIDS[p]).length)]]
+      .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+    setStatus(kind === "sim" ? "sim" : "on", kind === "sim" ? "Carro simulado" : "Conectado");
+    msg(kind === "sim" ? "warn" : "info", kind === "sim" ? "<b>Modo simulado.</b> Os números são de um carro de exemplo com falha de ignição, não do seu Sandero." : "<b>Conectado.</b> Lendo códigos...");
+    $("#btnDisc").hidden = false;
+    const src = kind === "sim" ? "simulado" : "carro";
+    if (sess.source !== src || !sess.samples.length) newSession(src);   // reconectar o mesmo carro mantém as leituras
+    buildGauges(); updLiveBtns();
+    if (current) current.pinned = false;
+    showTab("diag");
+    await exclusive(scan);
+  } catch (e) {
+    const name = e && e.name;
+    let text = esc(e && e.message || e);
+    if (name === "NotFoundError") text = "Nenhum aparelho escolhido. No clássico, o ELM precisa estar pareado nas configurações de Bluetooth do celular antes.";
+    if (name === "SecurityError") text = "O navegador bloqueou o Bluetooth nesta página.";
+    if (name === "NetworkError") text = "Não consegui abrir a conexão. Outro app (ou o celular) já está conectado no ELM? Desligue e ligue a ignição e tente de novo.";
+    msg("bad", "<b>Não conectou.</b><p>" + text + "</p>");
+    setStatus("err", "Desconectado");
+    try { await t?.close(); } catch {}
+    elm = null; mode = null;
+  } finally { renderEnv(); $("#btnSim").disabled = false; }
+}
+async function disconnect() {
+  live.running = false; live.token++;
+  const e = elm; elm = null;
+  try { await e?.t.close(); } catch {}
+  setStatus("", "Desconectado"); $("#btnDisc").hidden = true; updLiveBtns();
+}
+function onLost() {
+  if (!elm) return;
+  live.running = false; live.token++; elm = null; updLiveBtns(); releaseWake();
+  setStatus("err", "Conexão perdida"); $("#btnDisc").hidden = true;
+  msg("bad", "<b>A conexão com o ELM caiu.</b><p>As leituras feitas até aqui continuam guardadas. Conecte de novo para continuar.</p>");
+  toast("Conexão com o ELM perdida");
+}
+$("#btnBle").addEventListener("click", () => connect("ble"));
+$("#btnSerial").addEventListener("click", () => connect("serial"));
+$("#btnSim").addEventListener("click", () => connect("sim"));
+$("#btnDisc").addEventListener("click", disconnect);
+
+function newSession(source) { Object.assign(sess, { samples: [], t0: Date.now(), dtc: null, misfire: null, quick: null, renault: null, source, label: "" }); }
+
+// ---- codigos
+async function scan() {
+  if (!elm) return toast("Conecte primeiro");
+  $("#diagBody").innerHTML = `<p class="muted">Lendo...</p>`;
+  try { await scanInner(); }
+  catch (e) {
+    $("#diagBody").innerHTML = `<div class="notice bad"><b>A leitura parou no meio.</b><p>${esc(e && e.message || e)}. Conecte de novo e toque "Ler de novo".</p></div>`;
+    if ($("#misfireBody").textContent.includes("Lendo")) $("#misfireBody").innerHTML = `<p class="muted">Não lido.</p>`;
+  }
+}
+async function scanInner() {
+  const r = await elm.query("0101");
+  const stored = await elm.dtcs("03"), pending = await elm.dtcs("07"), perm = await elm.dtcs("0A");
+  const codes = a => (a || []).map(x => x.code);
+  sess.dtc = { stored: codes(stored), pending: codes(pending), perm: codes(perm), mod: [...(stored || []), ...(pending || []), ...(perm || [])] };
+  const many = elm.modules.length > 1;
+  const list = (arr, name, hint) => {
+    if (arr == null) return `<tr><td>${name}</td><td class="muted">sem resposta</td></tr>`;
+    if (!arr.length) return `<tr><td>${name}<br><small>${hint}</small></td><td><span class="lvl OK">Nenhum</span></td></tr>`;
+    return `<tr><td>${name}<br><small>${hint}</small></td><td>${arr.map(x => `<div><span class="dtc">${esc(x.code)}</span> ${esc(DTC_DESC[x.code] || "consulte a descrição do código")}${many || x.id !== elm.ecu ? ` <small>· ${esc(moduleName(x.id))}</small>` : ""}</div>`).join("")}</td></tr>`;
+  };
+  let head = "";
+  if (r && r.length >= 4) {
+    const mil = !!(r[0] & 0x80);
+    head = `<div class="row"><span class="lvl ${mil ? "PROBLEMA" : "OK"}">Luz de injeção ${mil ? "acesa" : "apagada"}</span><span class="muted">${r[0] & 0x7f} código(s) confirmados pela injeção</span></div>`;
+    const items = [];
+    for (const [bit, n] of [[0, "Falha de ignição"], [1, "Sistema de combustível"], [2, "Componentes"]]) if (r[1] & (1 << bit)) items.push([n, !!(r[1] & (1 << (bit + 4)))]);
+    if (!(r[1] & 0x08)) for (const [bit, n] of MONITORS) if (r[2] & (1 << bit)) items.push([n, !!(r[3] & (1 << bit))]);
+    $("#readyBody").innerHTML = `<div class="tw"><table><tr><th>Autoteste</th><th>Situação</th></tr>${items.map(([n, inc]) => `<tr><td>${n}</td><td><span class="lvl ${inc ? "ATENCAO" : "OK"}">${inc ? "Incompleto" : "Completo"}</span></td></tr>`).join("")}</table></div>
+      <small>Incompleto quer dizer que a injeção ainda não terminou esse autoteste desde que a bateria foi desligada ou os códigos foram apagados. Rodar uns dias resolve.</small>`;
+  }
+  let info = "";
+  for (const [p, n] of Object.entries(PIDS_INFO)) {
+    if (!sup.has(+p)) continue;
+    const d = await elm.query("01" + hex2(+p));
+    if (d && d.length) info += `<tr><td>${n}</td><td class="n">${d.length === 1 || +p === 0x1C || +p === 0x30 ? d[0] : u16(d)}</td></tr>`;
+  }
+  if (many) head += `<p class="muted">Responderam ${elm.modules.length} módulos: ${elm.modules.map(id => esc(moduleName(id)) + " (" + esc(id) + ")").join(", ")}. Os códigos abaixo são de todos eles; os sensores ao vivo são só do motor.</p>`;
+  $("#diagBody").innerHTML = head + `<div class="tw"><table><tr><th>Tipo</th><th>Códigos</th></tr>
+    ${list(stored, "Gravados", "confirmados")}${list(pending, "Pendentes", "detectados, ainda sem acender a luz")}${list(perm, "Permanentes", "só somem depois do conserto")}</table></div>` +
+    (info ? `<details><summary>Informações da injeção</summary><div class="tw"><table>${info}</table></div></details>` : "");
+  await readMisfire();
+  refreshResult();
+}
+async function readMisfire() {
+  const box = $("#misfireBody");
+  if (!elm.isCAN) { box.innerHTML = `<p class="muted">Seu carro usa um protocolo antigo em que esse contador não é padronizado.</p>`; sess.misfire = null; return; }
+  box.innerHTML = `<p class="muted">Lendo...</p>`;
+  const s = await elm.mode06Supported();
+  const mids = [0xA2, 0xA3, 0xA4, 0xA5].filter(m => s.has(m));
+  if (!mids.length) { box.innerHTML = `<p class="muted">A injeção do carro não informa contadores de falha por cilindro. Use a leitura ao vivo e o teste de marcha lenta.</p>`; sess.misfire = null; return; }
+  const cyl = [null, null, null, null], cur = [null, null, null, null];
+  for (const mid of mids) {
+    const recs = await elm.mode06(mid), i = mid - 0xA2;
+    const ew = recs.find(r => r.tid === 0x0B), c = recs.find(r => r.tid === 0x0C);
+    cyl[i] = ew ? ew.v : null; cur[i] = c ? c.v : null;
+  }
+  const val = cyl.map((v, i) => (isNum(v) || isNum(cur[i])) ? Math.max(v || 0, cur[i] || 0) : null);
+  if (!val.some(isNum)) { box.innerHTML = `<p class="muted">A injeção diz que tem esse contador, mas não devolveu valores. Use a leitura ao vivo e o teste de marcha lenta.</p>`; sess.misfire = null; return; }
+  sess.misfire = { cyl: val };
+  box.innerHTML = `<div class="cyl">${val.map((v, i) => `<div class="${v > 0 ? "hit" : ""}"><small>Cilindro ${i + 1}</small><b class="num">${isNum(v) ? v : "--"}</b><small>falhas</small></div>`).join("")}</div>
+    <small>Maior valor entre a média dos últimos 10 ciclos e o ciclo atual. Qualquer número acima de zero merece atenção; o cilindro com mais falhas é por onde começar.</small>`;
+}
+$("#btnScan").addEventListener("click", () => exclusive(scan));
+
+// ---- dados de fabrica Renault
+async function readRenault() {
+  const box = $("#renBody");
+  box.innerHTML = `<p class="muted">Lendo ${RENAULT.length} valores...</p>`;
+  try {
+    const r = await elm.renaultRead(RENAULT);
+    if (r.error) { box.innerHTML = `<p class="muted">${esc(r.error)}</p>`; return; }
+    if (!r.okCount) { box.innerHTML = `<div class="notice"><b>A injeção não respondeu a nenhum endereço da Renault.</b><p>A versão do programa da sua injeção deve ser outra. As leituras padrão (códigos, ao vivo, teste de lenta) continuam valendo.</p></div>`; return; }
+    const v = r.values, prev = sess.renault?.values, when = Date.now();
+    const dt = prev ? Math.round((when - sess.renault.when) / 1000) : 0;
+    const delta = k => prev && isNum(prev[k]) && isNum(v[k]) && v[k] !== prev[k] ? ` <small>(${v[k] > prev[k] ? "+" : ""}${v[k] - prev[k]} em ${dt} s)</small>` : "";
+    const cylRow = (title, pre, fmt, warn) => `<h3 style="font-size:1rem">${title}</h3><div class="cyl">${[1, 2, 3, 4].map(i => {
+      const x = v[pre + i]; return `<div class="${warn(x, i) ? "hit" : ""}"><small>Cilindro ${i}</small><b class="num">${isNum(x) ? fmt(x) : "--"}</b>${delta(pre + i)}</div>`; }).join("")}</div>`;
+    const inj = [1, 2, 3, 4].map(i => v["inj" + i]).filter(isNum), injAvg = avg(inj);
+    let html = cylRow("Falhas de ignição", "mis", x => x, x => x > 0) +
+      (isNum(v.misT) ? `<p class="muted">Total: <b>${v.misT}</b>${delta("misT")}</p>` : "") +
+      cylRow("Tempo de injeção (µs)", "inj", x => fmt1(x, 0), x => isNum(x) && injAvg && Math.abs(x - injAvg) / injAvg > 0.08) +
+      cylRow("Detonação (contador)", "kn", x => x, () => false);
+    const rows = [["Etanol estimado pela injeção", v.etanol, x => fmt1(x, 0) + " %"], ["Etanol (pós-venda)", v.etanolPV, x => fmt1(x, 0) + " %"],
+      ["Fator flex no tempo de injeção", v.flexFat, x => fmt1(x, 3)], ["Adaptação de mistura (fator)", v.adFat, x => fmt1(x, 3)],
+      ["Adaptação de mistura (deslocamento)", v.adOff, x => fmt1(x, 0) + " µs"], ["Estado da regulação", v.regul, x => REGUL[x] || String(x)],
+      ["Temperatura da água", v.agua, x => fmt1(x, 1) + " °C"], ["Sonda antes do catalisador", v.o2mv, x => fmt1(x, 0) + " mV"], ["Avanço de ignição", v.avanco, x => fmt1(x, 1) + "°"]]
+      .filter(r => isNum(r[1]));
+    if (rows.length) html += `<div class="tw"><table>${rows.map(([n, x, f]) => `<tr><td>${n}</td><td class="n">${esc(f(x))}</td></tr>`).join("")}</table></div>`;
+    html += `<small>${r.okCount} de ${RENAULT.length} valores lidos${r.session ? " (precisou abrir a sessão de diagnóstico)" : ""}. Leia de novo depois do teste de marcha lenta ou de rodar: se o contador de um cilindro sobe e os outros não, o problema está naquele cilindro.</small>`;
+    box.innerHTML = html;
+    sess.renault = { values: v, when };
+    refreshResult();
+  } catch (e) {
+    box.innerHTML = `<div class="notice bad"><b>A leitura parou.</b><p>${esc(e && e.message || e)}</p></div>`;
+  }
+}
+$("#btnRen").addEventListener("click", () => exclusive(readRenault));
+$("#btnClear").addEventListener("click", () => { if (!elm) return toast("Conecte primeiro"); $("#clearConfirm").hidden = false; });
+$("#btnClearNo").addEventListener("click", () => $("#clearConfirm").hidden = true);
+$("#btnClearYes").addEventListener("click", () => {
+  $("#clearConfirm").hidden = true;
+  exclusive(async () => {
+    let fr = null;
+    try { fr = await elm.frames("04", 8000); } catch {}
+    if ((fr || []).some(f => f.hex.startsWith("44"))) toast("Códigos apagados. Desligue e ligue a ignição.");
+    else { toast("A injeção recusou apagar (motor ligado? Deixe só a ignição ligada)."); return; }
+    await sleep(1000); await scan();
+  });
+});
+
+// ---- ao vivo
+function buildGauges() {
+  const ps = GAUGES.filter(p => sup.has(p));
+  $("#gauges").innerHTML = ps.map(p => `<div class="g"><span class="k">${PIDS[p].n}</span><span class="v" id="g${p}">--<small>${PIDS[p].u}</small></span></div>`).join("") +
+    (sup.has(0x03) ? `<div class="g"><span class="k">Combustível</span><span class="v" id="g3" style="font-size:1.15rem">--</span></div>` : "") +
+    `<div class="g"><span class="k">Bateria</span><span class="v" id="gBat">--<small>V</small></span></div>`;
+}
+function fmtVal(p, v) {
+  if (!isNum(v)) return "--";
+  if (p === 0x06 || p === 0x07) return sgn(v);
+  if (PIDS[p].u === "V" || p === 0x44) return fmt1(v, 2);
+  if (p === 0x10) return fmt1(v, 1);
+  return fmt1(v, 0);
+}
+function spark(svg, vals, lo, hi, ref) {
+  if (!svg) return;
+  vals = vals.filter(isNum);
+  if (vals.length < 2) { svg.innerHTML = ""; return; }
+  if (lo == null) { lo = Math.min(...vals); hi = Math.max(...vals); const pad = Math.max(20, (hi - lo) * 0.15); lo -= pad; hi += pad; }
+  const y = v => 54 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 52;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * 300).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  svg.innerHTML = (ref != null ? `<line class="ref" x1="0" x2="300" y1="${y(ref)}" y2="${y(ref)}"/>` : "") + `<polyline class="ln" points="${pts}"/>`;
+}
+function renderLive(a) {
+  for (const p of GAUGES) { const el = document.getElementById("g" + p); if (el) el.firstChild.nodeValue = fmtVal(p, a[PIDS[p].k]); }
+  const g3 = document.getElementById("g3"); if (g3) g3.textContent = FUEL_STATUS[a.status_comb] || "--";
+  const gb = document.getElementById("gBat"); if (gb) gb.firstChild.nodeValue = fmt1(a.bateria);
+  const tot = (isNum(a.stft) || isNum(a.ltft)) ? (a.stft || 0) + (a.ltft || 0) : null;
+  $("#trimVal").textContent = isNum(tot) ? sgn(tot) + "%" : "--";
+  $("#trimVal").style.color = !isNum(tot) ? "" : Math.abs(tot) <= 10 ? "var(--ok)" : Math.abs(tot) <= 20 ? "var(--warn)" : "var(--bad)";
+  $("#trimMark").style.left = (isNum(tot) ? (Math.max(-30, Math.min(30, tot)) + 30) / 60 * 100 : 50) + "%";
+  const last = sess.samples.slice(-90);
+  spark($("#sparkO2"), last.map(x => x.o2_b1s1), 0, 1, 0.45);
+  spark($("#sparkRpm"), last.map(x => x.rpm));
+  $("#o2Now").textContent = isNum(a.o2_b1s1) ? fmt1(a.o2_b1s1, 2) + " V" : "--";
+  $("#rpmNow").textContent = isNum(a.rpm) ? fmt1(a.rpm, 0) + " rpm" : "--";
+  const s = (Date.now() - sess.t0) / 1000;
+  $("#liveStat").textContent = `${sess.samples.length} leituras · ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+}
+function updLiveBtns() {
+  $("#btnLive").textContent = live.running ? "Pausar" : (sess.samples.length ? "Continuar leitura" : "Iniciar leitura");
+  $("#btnLive").disabled = live.testing || (!elm && !live.running);
+  $("#btnFinish").disabled = !sess.samples.length || live.testing;
+  $("#recTag").hidden = !live.running;
+  for (const s of ["#btnQuick", "#btnRen", "#btnScan", "#btnClear"]) $(s).disabled = !elm || live.testing;
+}
+function startLive() {
+  live.running = true; const token = ++live.token;
+  wake(); updLiveBtns(); live.loop = liveLoop(token);
+}
+// operacoes que precisam do ELM so para elas (leitura de codigos, teste de lenta, leitura Renault):
+// pausa a leitura ao vivo, espera o ultimo pedido dela terminar e trava os outros botoes
+async function exclusive(fn) {
+  if (!elm) return toast("Conecte primeiro");
+  if (live.testing) return toast("Aguarde a leitura em andamento terminar");
+  const wasLive = live.running;
+  live.testing = true; stopLive();
+  try { await Promise.race([live.loop, sleep(8000)]); } catch {}
+  try { await fn(); }
+  finally {
+    live.testing = false; updLiveBtns();
+    if (wasLive && elm) startLive(); else if (!live.running) releaseWake();
+  }
+}
+function stopLive() { live.running = false; live.token++; updLiveBtns(); }
+async function liveLoop(token) {
+  const fast = FAST.filter(p => sup.has(p)), slow = SLOW.filter(p => sup.has(p));
+  const mine = () => live.token === token && live.running && elm;
+  if (!fast.length) { toast("A injeção não informou sensores ao vivo"); stopLive(); return; }
+  let cyc = 0, lastSlow = {};
+  live.fails = 0;
+  while (mine()) {
+    const t0 = performance.now();
+    const ps = cyc % 4 === 0 ? fast.concat(slow) : fast;
+    let r;
+    try { r = await elm.readMany(ps); } catch { break; }
+    if (!mine()) return;   // pausado ou substituido por outra leitura: sai sem mexer na tela
+    const a = { hora: nowHMS(), t_s: +((Date.now() - sess.t0) / 1000).toFixed(1) };
+    for (const p of slow) if (p in r) lastSlow[PIDS[p].k] = r[p];
+    Object.assign(a, lastSlow);
+    for (const p of fast) a[PIDS[p].k] = p in r ? r[p] : null;
+    if (cyc % 5 === 0) { try { lastSlow.bateria = await elm.voltage(); } catch {} a.bateria = lastSlow.bateria ?? null; } else a.bateria = lastSlow.bateria ?? null;
+    live.fails = Object.keys(r).length ? 0 : live.fails + 1;
+    if (live.fails >= 6) { toast("O carro parou de responder"); break; }
+    sess.samples.push(a);
+    if (sess.samples.length > 20000) sess.samples.splice(0, sess.samples.length - 20000);
+    renderLive(a);
+    if (sess.samples.length === 1) updLiveBtns();
+    if (sess.samples.length % 10 === 0) refreshResult();
+    cyc++;
+    const dt = performance.now() - t0; if (dt < 150) await sleep(150 - dt);
+  }
+  if (live.token !== token) return;
+  live.running = false; if (!live.testing) releaseWake(); updLiveBtns();
+}
+async function wake() { try { live.wake = await navigator.wakeLock?.request("screen"); } catch { live.wake = null; } }
+function releaseWake() { try { live.wake?.release(); } catch {} live.wake = null; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && live.running) wake(); });
+$("#btnLive").addEventListener("click", () => {
+  if (live.running) { stopLive(); releaseWake(); return; }
+  if (!elm) return toast("Conecte primeiro");
+  if (!sess.samples.length) sess.t0 = Date.now();
+  startLive();
+});
+$("#btnFinish").addEventListener("click", () => { stopLive(); releaseWake(); refreshResult(true); showTab("resultado"); });
+
+// ---- teste rapido
+$("#btnQuick").addEventListener("click", () => exclusive(async () => {
+  wake();
+  try { await quickTest(); }
+  catch (e) { $("#quickBody").innerHTML = `<div class="notice bad"><b>O teste parou.</b><p>${esc(e && e.message || e)}</p></div>`; }
+  refreshResult();
+}));
+async function quickTest() {
+  const box = $("#quickBody"), rpms = [], o2s = [], T = 40, t0 = performance.now();
+  const can14 = sup.has(0x14);
+  while ((performance.now() - t0) / 1000 < T) {
+    const e = elm; if (!e) throw new Error("A conexão com o ELM caiu durante o teste");
+    let r;
+    if (e.multi && can14) r = await e.readMulti([0x0C, 0x14]);
+    else { r = {}; const a = await e.pid(0x0C); if (a != null) r[0x0C] = a; if (can14 && elm) { const b = await e.pid(0x14); if (b != null) r[0x14] = b; } }
+    if (isNum(r[0x0C])) rpms.push(r[0x0C]); if (isNum(r[0x14])) o2s.push(r[0x14]);
+    const el = (performance.now() - t0) / 1000;
+    box.innerHTML = `<p class="mono">${Math.ceil(T - el)} s · ${isNum(r[0x0C]) ? fmt1(r[0x0C], 0) + " rpm" : "--"} · sonda ${isNum(r[0x14]) ? fmt1(r[0x14], 2) + " V" : "--"}</p>
+      <svg class="spark" id="sparkQ" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>`;
+    spark($("#sparkQ"), rpms.slice(-120));
+  }
+  const dur = (performance.now() - t0) / 1000;
+  const q = { dur, n: rpms.length };
+  if (rpms.length >= 10) {
+    q.rpmAvg = avg(rpms); q.rpmStd = pstd(rpms);
+    q.drops = rpms.reduce((n, v, i) => n + (i && rpms[i - 1] - v > 80 ? 1 : 0), 0);
+    q.notIdle = q.rpmAvg > 1300 || mx(rpms) - mn(rpms) > 900;
+    q.irregular = !q.notIdle && (q.rpmStd > 50 || q.drops > dur / 8);
+  }
+  if (o2s.length >= 10) {
+    const cross = o2s.reduce((n, v, i) => n + (i && (o2s[i - 1] - 0.45) * (v - 0.45) < 0 ? 1 : 0), 0);
+    q.o2cross = cross / dur;
+    const txt = `Entre ${fmt1(mn(o2s), 2)} e ${fmt1(mx(o2s), 2)} V, ${fmt1(q.o2cross, 1)} trocas por segundo.`;
+    if (mx(o2s) < 0.6) q.o2verdict = ["PROBLEMA", txt + " Sempre pobre."];
+    else if (mn(o2s) > 0.3) q.o2verdict = ["PROBLEMA", txt + " Sempre rica."];
+    else if (q.o2cross < 0.3) { q.o2verdict = ["ATENCAO", txt + " Sonda lenta."]; q.o2slow = true; }
+    else q.o2verdict = ["OK", txt + " Oscilando."];
+  }
+  sess.quick = q;
+  if (q.notIdle) { sess.quick = null; }
+  box.innerHTML = q.rpmStd == null ? `<p class="muted">Poucas leituras (${rpms.length}). O motor está ligado?</p>` :
+    q.notIdle ? `<div class="notice warn"><b>O motor não ficou em marcha lenta.</b><p>Média de ${fmt1(q.rpmAvg, 0)} rpm, indo de ${fmt1(mn(rpms), 0)} a ${fmt1(mx(rpms), 0)}. Faça de novo com o carro parado e sem acelerar.</p></div>` :
+    `<div class="finding"><span class="lvl ${q.irregular ? "PROBLEMA" : "OK"}">${q.irregular ? "Irregular" : "Estável"}</span>
+      <b>Lenta: ${fmt1(q.rpmAvg, 0)} rpm, variação ±${fmt1(q.rpmStd, 0)} rpm, ${q.drops} quedas bruscas</b>
+      <p>${q.irregular ? "Indício forte de falha de ignição. Confira a ordem e o encaixe dos cabos, o modelo e a folga das velas." : "Sem sinais de falha de ignição na lenta."} ${fmt1(rpms.length / dur, 1)} leituras por segundo.</p></div>` +
+    (q.o2verdict ? `<div class="finding"><span class="lvl ${q.o2verdict[0]}">Sonda</span><b>Sonda antes do catalisador</b><p>${esc(q.o2verdict[1])}</p></div>` : "") +
+    `<svg class="spark" id="sparkQ2" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>`;
+  spark($("#sparkQ2"), rpms);
+}
+
+// ---- resultado
+// force: mostra a sessao atual mesmo que esteja aberto um CSV importado ou uma sessao do historico
+function refreshResult(force) {
+  if (!sess.samples.length && !sess.dtc && !sess.quick && !sess.renault) return;
+  if (current && current.pinned && !force) return;
+  const dur = sess.samples.length ? (sess.samples[sess.samples.length - 1].t_s || 0) - (sess.samples[0].t_s || 0) : 0;
+  current = { ...analyze(sess.samples, dur, sess), extra: { dtc: sess.dtc, misfire: sess.misfire, quick: sess.quick, renault: sess.renault }, source: sess.source, n: sess.samples.length, dur, when: Date.now(), example: sess.source === "simulado" };
+  renderResult();
+}
+function renderResult() {
+  if (!current) return;
+  const { m, F, extra } = current;
+  $("#resTitle").textContent = current.example ? "Resultado do carro simulado" : current.source === "csv" ? "Resultado do arquivo importado" : "Resultado do seu carro";
+  $("#resTag").innerHTML = current.example ? `<span class="ex">Exemplo</span>` : "";
+  $("#resSub").textContent = `${current.n} leituras · ${fmt1(current.dur / 60, 1)} min` + (current.fileName ? ` · ${current.fileName}` : "") + (current.example ? " · números de um carro de exemplo com falha de ignição" : "");
+  const sus = suspects(m, extra);
+  const top = sus.length ? sus[0].score : 1;
+  $("#suspects").innerHTML = sus.length ? sus.slice(0, 4).map((s, i) => `<div class="suspect"><div class="row between"><b>${i === 0 ? "Principal suspeita: " : ""}${esc(s.name)}</b><span class="mono muted">${s.score} pts</span></div>
+    <div class="meter"><i style="width:${Math.round(s.score / Math.max(top, 6) * 100)}%"></i></div><small>${esc(s.why.join(" · "))}</small></div>`).join("")
+    : `<div class="notice"><b>Nenhuma suspeita forte com estes dados.</b><p>Se o consumo continua alto, rode a leitura com o motor quente por mais tempo e inclua um trecho andando.</p></div>`;
+  const order = { PROBLEMA: 0, ATENCAO: 1, INFO: 2, OK: 3 };
+  const label = { PROBLEMA: "Problema", ATENCAO: "Atenção", INFO: "Info", OK: "OK" };
+  $("#findings").innerHTML = [...F].sort((a, b) => order[a.lvl] - order[b.lvl]).map(f => `<div class="finding"><span class="lvl ${f.lvl}">${label[f.lvl]}</span><b>${esc(f.title)}</b><p>${esc(f.text)}</p></div>`).join("");
+  const rows = [["Temperatura máxima", fmt1(m.tmax, 0) + " °C", "88 a 100"], ["Correção total média", sgn(m.trim) + " %", "-10 a +10"], ["Correção curta / longa", sgn(m.stft) + " / " + sgn(m.ltft) + " %", ""],
+    ["Correção parado / andando", sgn(m.trimIdle) + " / " + sgn(m.trimDrive) + " %", ""], ["Marcha lenta", fmt1(m.idleRpm, 0) + " rpm ±" + fmt1(m.idleStd, 0), "variação < 35"],
+    ["MAP na lenta", fmt1(m.mapIdle, 0) + " kPa", "28 a 40"], ["Sonda pré-cat", fmt1(m.o2min, 2) + " a " + fmt1(m.o2max, 2) + " V", "0,1 a 0,8"],
+    ["Sonda acima de 0,45 V", isNum(m.o2rich) ? fmt1(m.o2rich * 100, 0) + " %" : "--", "~50%"], ["Tensão", fmt1(m.volt) + " V", "13,5 a 14,5"]];
+  $("#metricsTbl").innerHTML = `<tr><th>Leitura</th><th class="n">Valor</th><th class="n">Normal</th></tr>` + rows.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n muted">${r[2]}</td></tr>`).join("");
+}
+
+// ---- exportar / importar
+const CSV_KEYS = ["hora", "t_s", ...Object.values(PIDS).map(p => p.k), "bateria"];
+function toCsv(S) {
+  const keys = CSV_KEYS.filter(k => S.some(a => a[k] != null));
+  // ponto e virgula + virgula decimal: abre certo no Excel em portugues
+  return keys.join(";") + "\n" + S.map(a => keys.map(k => a[k] == null ? "" : typeof a[k] === "number" ? String(+a[k].toFixed(3)).replace(".", ",") : a[k]).join(";")).join("\n") + "\n";
+}
+let DL = null;
+if (window.claude && window.claude.use) window.claude.use("downloads").then(d => DL = d).catch(() => {});
+async function saveFile(name, text) {
+  if (DL) {
+    try { await DL.save({ filename: name, data: text }); toast("Arquivo salvo"); return; }
+    catch (e) { if (e && e.code === "declined") return; if (e && e.code === "rate_limited") return toast("Aguarde um instante e tente de novo"); }
+  }
+  if (!inFrame) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); return;
+  }
+  try { await navigator.clipboard.writeText(text); toast("Não deu para baixar aqui; o CSV foi copiado"); } catch { toast("Não deu para salvar o arquivo aqui"); }
+}
+$("#btnCsv").addEventListener("click", () => {
+  const S = current?.samples || sess.samples;
+  if (!S.length) return toast("Ainda não há leituras");
+  saveFile(`sandero_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`, toCsv(S));
+});
+
+function parseCsv(text) {
+  const first = text.split(/\r?\n/, 1)[0];
+  const d = [";", ",", "\t"].map(c => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === d) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+const KEYSET = new Set(CSV_KEYS);
+function keyFor(h) {
+  const n = norm(h);
+  if (KEYSET.has(n)) return n;
+  const isO2 = /\bo2\b|oxig|sonda|oxygen/.test(n) && !/trim|ajuste|lambda|equiv|current|corrente|banco 2|bank 2/.test(n);
+  if (isO2) return /(sensor ?2|\bs2\b|b1s2|depois|pos.?cat|downstream)/.test(n) ? "o2_b1s2" : "o2_b1s1";
+  if (/gps/.test(n)) return null;   // velocidade/posicao do GPS do celular nao serve
+  if (/\bo2\b|oxig|sonda|oxygen/.test(n)) return null;   // outros dados da sonda (ajuste, corrente, banco 2)
+  const R = [["rpm", /\brpm\b|rotacao|engine speed/], ["vel", /velocidade|vehicle speed|speed \(obd\)|^speed|km\/h/],
+    ["temp_motor", /coolant|arrefec|temp.*motor|liquido/], ["stft", /short.?term|curto prazo|curta|\bstft\b/], ["ltft", /long.?term|longo prazo|longa|\bltft\b/],
+    ["borboleta", /throttle|borboleta|\btps\b/], ["map", /manifold|coletor|\bmap\b/], ["avanco", /timing|avanco|ignition advance/], ["carga", /engine load|carga|\bload\b/],
+    ["temp_ar", /intake air|ar admitido|temp.*\bar\b|\biat\b/], ["status_comb", /fuel system status|sistema de combust|^status_comb$/],
+    ["etanol", /ethanol|etanol/], ["bateria", /voltage|tensao|bateria|volt/], ["t_s", /^seconds$|^segundos$|^time$|^sec/]];
+  for (const [k, re] of R) if (re.test(n)) return k;
+  return null;
+}
+// "26-nov-2026 17:00:01.000", "17:00:01", "2026-11-26T17:00:01" -> segundos do dia
+function timeOfDay(v) {
+  const m = String(v || "").match(/(\d{1,2}):(\d{2}):(\d{2}(?:[.,]\d+)?)/);
+  return m ? +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3].replace(",", ".")) : null;
+}
+function parseVal(k, v, unitHint) {
+  if (v == null) return null; v = String(v).trim(); if (!v) return null;
+  if (k === "status_comb" && !/^\d+$/.test(v)) {
+    const n = norm(v), fault = /falh|fault|fail|defeit/.test(n);
+    if (/fechad|closed/.test(n)) return fault ? 16 : 2;
+    if (fault) return 8;
+    return /fri|cold|temp/.test(n) ? 1 : /abert|open/.test(n) ? 4 : null;
+  }
+  if (k === "hora") return v;
+  let x = parseFloat(v.replace(",", ".")); if (!isFinite(x)) return null;
+  const u = norm(unitHint || "");
+  if (k === "map" && /psi/.test(u)) x *= 6.895;
+  if (/(temp_motor|temp_ar)/.test(k) && /°f|\bf\b|fahrenheit/.test(u)) x = (x - 32) * 5 / 9;
+  if (k === "vel" && /mph/.test(u)) x *= 1.609;
+  return x;
+}
+function importCsv(text) {
+  const rows = parseCsv(text);
+  if (rows.length < 2) throw new Error("Arquivo vazio ou sem linhas de dados.");
+  const H = rows[0].map(h => h.trim());
+  const hn = H.map(norm);
+  const iPid = hn.findIndex(h => h === "pid" || h === "sensor" || h === "name" || h === "nome");
+  const iVal = hn.findIndex(h => h === "value" || h === "valor");
+  const S = [];
+  if (iPid >= 0 && iVal >= 0) {
+    // formato longo (Car Scanner): SECONDS;PID;VALUE;UNITS
+    const iT = hn.findIndex(h => /second|segundo|time|tempo/.test(h)), iU = hn.findIndex(h => /unit|unidade/.test(h));
+    const owner = {};   // cada chave fica com o primeiro sensor que apareceu (evita misturar borboleta relativa/absoluta etc.)
+    const recs = rows.slice(1).map(r => ({ t: parseFloat(String(r[iT] ?? "").replace(",", ".")), name: (r[iPid] || "").trim(), k: keyFor(r[iPid] || ""), v: r[iVal], u: iU >= 0 ? r[iU] : r[iPid] }))
+      .filter(r => r.k && r.k !== "t_s" && isFinite(r.t) && (owner[r.k] ??= r.name) === r.name).sort((a, b) => a.t - b.t);
+    if (!recs.length) throw new Error("Não reconheci nenhum sensor no arquivo.");
+    const last = {}; let bucket = null, cur = null;
+    for (const r of recs) {
+      const b = Math.floor(r.t);
+      if (b !== bucket) { if (cur) S.push(cur); bucket = b; cur = { t_s: b }; for (const [k, o] of Object.entries(last)) if (b - o.t <= 5) cur[k] = o.v; }
+      const v = parseVal(r.k, r.v, r.u); if (v != null) { cur[r.k] = v; last[r.k] = { v, t: r.t }; }
+    }
+    if (cur) S.push(cur);
+  } else {
+    const map = H.map(keyFor);
+    if (!map.some(k => k && k !== "t_s" && k !== "hora")) throw new Error("Não reconheci as colunas. Esperava rotação, temperatura, correções de combustível etc.");
+    const used = new Set(); map.forEach((k, i) => { if (k && used.has(k)) map[i] = null; else if (k) used.add(k); });
+    const iClock = !used.has("t_s") ? hn.findIndex(h => /device time|^time|hora|horario/.test(h)) : -1;
+    let day0 = null, prev = null, wrap = 0;
+    rows.slice(1).forEach((r, idx) => {
+      const a = {};
+      map.forEach((k, i) => { if (k) { const v = parseVal(k, r[i], H[i]); if (v != null) a[k] = v; } });
+      if (!isNum(a.t_s) && iClock >= 0) {
+        let s = timeOfDay(r[iClock]);
+        if (s != null) { if (prev != null && s < prev - 3600) wrap += 86400; prev = s; s += wrap; day0 ??= s; a.t_s = s - day0; }
+      }
+      if (!isNum(a.t_s)) a.t_s = idx;
+      if (Object.keys(a).length > 1) S.push(a);
+    });
+  }
+  if (!S.length) throw new Error("Nenhuma linha com dados.");
+  const t0 = S[0].t_s || 0; S.forEach(a => a.t_s = +(a.t_s - t0).toFixed(1));
+  return S;
+}
+$("#fileCsv").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const S = importCsv(await f.text());
+    const dur = S[S.length - 1].t_s - S[0].t_s;
+    current = { ...analyze(S, dur, {}), extra: {}, source: "csv", n: S.length, dur, when: Date.now(), samples: S, fileName: f.name, pinned: true };
+    renderResult(); toast(`Importado: ${S.length} leituras`);
+    $("#sessName").value = f.name.replace(/\.[^.]+$/, "");
+  } catch (err) { toast(err.message); }
+  e.target.value = "";
+});
+
+// ---- historico
+function renderHist() {
+  const H = store.get("sessoes", []);
+  $("#memNote").hidden = store.persist;
+  $("#histTbl").innerHTML = !H.length ? `<tr><td class="muted">Nenhuma sessão salva. Depois de uma leitura, toque "Salvar no histórico" na aba Resultado.</td></tr>` :
+    `<tr><th>Sessão</th><th class="n">Temp. máx</th><th class="n">Correção total</th><th class="n">Lenta ±rpm</th><th class="n">Sonda rica</th><th>Suspeita</th><th></th></tr>` +
+    H.map((s, i) => `<tr><td><b>${esc(s.label)}</b><br><small>${new Date(s.when).toLocaleString("pt-BR")}${s.example ? " · exemplo" : ""} · ${s.n} leituras</small></td>
+      <td class="n">${fmt1(s.m.tmax, 0)} °C</td><td class="n">${sgn(s.m.trim)} %</td><td class="n">${fmt1(s.m.idleStd, 0)}</td>
+      <td class="n">${isNum(s.m.o2rich) ? fmt1(s.m.o2rich * 100, 0) + " %" : "--"}</td><td>${esc(s.top || "nenhuma")}</td>
+      <td><button class="btn" data-open="${i}">Abrir</button> <button class="btn danger" data-del="${i}" aria-label="Apagar sessão">Apagar</button></td></tr>`).join("");
+  $("#histTbl").querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => {
+    const s = store.get("sessoes", [])[+b.dataset.open]; if (!s) return;
+    const res = s.samples && s.samples.length ? analyze(s.samples, s.dur, s.extra || {}) : { m: s.m, F: s.F || [] };
+    current = { ...res, extra: s.extra || {}, source: s.source, n: s.n, dur: s.dur, when: s.when, example: s.example, samples: s.samples || [], fileName: s.label, pinned: true };
+    renderResult(); showTab("resultado");
+  }));
+  $("#histTbl").querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.armed) { const H = store.get("sessoes", []); H.splice(+b.dataset.del, 1); store.set("sessoes", H); renderHist(); }
+    else { b.dataset.armed = "1"; b.textContent = "Confirmar"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Apagar"; } }, 4000); }
+  }));
+  const FU = store.get("abastecimentos", []);
+  const by = {}; FU.forEach(f => { (by[f.fuel] = by[f.fuel] || []).push(f.km / f.l); });
+  $("#fuelTbl").innerHTML = !FU.length ? `<tr><td class="muted">Nenhum abastecimento anotado.</td></tr>` :
+    `<tr><th>Data</th><th>Combustível</th><th class="n">Km</th><th class="n">Litros</th><th class="n">Km/l</th><th></th></tr>` +
+    FU.map((f, i) => {
+      const kml = f.km / f.l, ref = FUEL_REF[f.fuel];
+      const tag = ref ? (kml < ref[0] * 0.85 ? `<span class="lvl PROBLEMA">Abaixo</span>` : kml < ref[0] ? `<span class="lvl ATENCAO">Pouco abaixo</span>` : `<span class="lvl OK">Normal</span>`) : "";
+      return `<tr><td>${esc(new Date(f.date + "T12:00").toLocaleDateString("pt-BR"))}</td><td>${esc(f.fuel)}</td><td class="n">${fmt1(f.km, 0)}</td><td class="n">${fmt1(f.l, 2)}</td><td class="n"><b>${fmt1(kml, 1)}</b> ${tag}</td>
+      <td><button class="btn danger" data-fdel="${i}">Apagar</button></td></tr>`;
+    }).join("") +
+    Object.entries(by).map(([k, v]) => `<tr><td colspan="4" class="muted">Média ${esc(k)}${FUEL_REF[k] ? ` (oficial: ${fmt1(FUEL_REF[k][0], 1)} cidade, ${fmt1(FUEL_REF[k][1], 1)} estrada)` : ""}</td><td class="n"><b>${fmt1(avg(v), 1)}</b></td><td></td></tr>`).join("");
+  $("#fuelTbl").querySelectorAll("[data-fdel]").forEach(b => b.addEventListener("click", () => { const F = store.get("abastecimentos", []); F.splice(+b.dataset.fdel, 1); store.set("abastecimentos", F); renderHist(); }));
+}
+$("#btnSave").addEventListener("click", () => {
+  if (!current || !current.n && !current.extra?.dtc) return toast("Ainda não há o que salvar");
+  const H = store.get("sessoes", []);
+  const sus = suspects(current.m, current.extra);
+  // amostras compactas: 2 casas decimais, sem campos vazios, no maximo 2500 por sessao
+  const samples = (current.samples || sess.samples).slice(-2500).map(a => {
+    const o = {}; for (const [k, v] of Object.entries(a)) if (v != null && k !== "hora") o[k] = typeof v === "number" ? Math.round(v * 100) / 100 : v; return o;
+  });
+  const item = { label: $("#sessName").value.trim() || (current.example ? "Exemplo simulado" : "Sessão " + (H.length + 1)), when: current.when, n: current.n, dur: current.dur,
+    m: current.m, F: current.F, extra: current.extra, source: current.source, example: current.example, top: sus[0]?.name || "", samples };
+  H.unshift(item); while (H.length > 12) H.pop();
+  let ok = store.set("sessoes", H);
+  // sem espaco: tira as leituras das sessoes mais antigas (o resumo fica), depois encurta a nova
+  for (let i = H.length - 1; !ok && i >= 1; i--) if (H[i].samples) { delete H[i].samples; ok = store.set("sessoes", H); }
+  if (!ok) { item.samples = samples.slice(-600); ok = store.set("sessoes", H); }
+  if (!ok) { delete item.samples; ok = store.set("sessoes", H); }
+  $("#saveMsg").textContent = ok ? "Salvo no histórico deste aparelho." : "Sem espaço neste navegador. Exporte o CSV.";
+  toast(ok ? "Sessão salva" : "Não coube no armazenamento do navegador");
+});
+$("#fuelForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const km = parseFloat($("#fKm").value), l = parseFloat($("#fL").value);
+  if (!(km > 0 && l > 0)) return toast("Preencha km e litros");
+  const F = store.get("abastecimentos", []); F.unshift({ date: $("#fDate").value, km, l, fuel: $("#fFuel").value }); store.set("abastecimentos", F);
+  $("#fKm").value = ""; $("#fL").value = ""; renderHist(); toast(`${fmt1(km / l, 1)} km/l anotado`);
+});
+
+// ---- inicio: exemplo na aba Resultado ate existir leitura de verdade
+function exampleResult() {
+  const S = [];
+  for (let t = 0; t <= 600; t += 2) {
+    const s = SIM.state(t);
+    S.push({ t_s: t, rpm: s.rpm, vel: s.vel, temp_motor: s.ect, stft: s.stft, ltft: s.ltft, o2_b1s1: s.o2, o2_b1s2: s.o2b, map: s.map, avanco: s.adv, carga: s.load, borboleta: s.tps, temp_ar: s.iat, status_comb: s.status, bateria: s.volt });
+  }
+  const extra = { dtc: { stored: [], pending: ["P0302"], perm: [] }, misfire: { cyl: [0, 118, 0, 0] } };
+  current = { ...analyze(S, 600, extra), extra, source: "simulado", n: S.length, dur: 600, when: Date.now(), example: true, samples: S };
+  renderResult();
+}
+{ const d = new Date(); $("#fDate").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+renderEnv(); updLiveBtns(); exampleResult();
+</script>
+
+</body>
+</html>
